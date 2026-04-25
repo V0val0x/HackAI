@@ -15,7 +15,7 @@ describe("ApiKeysPage", () => {
     expect(screen.getByRole("button", { name: /load/i })).toBeDisabled();
   });
 
-  test("shows fallback warning when list endpoint is unavailable", async () => {
+  test("shows backend error when list endpoint fails", async () => {
     vi.mocked(createApiKey).mockResolvedValue({
       api_key: "sk_m2m_x",
       wallet_id: "wal_1",
@@ -34,8 +34,6 @@ describe("ApiKeysPage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /^create$/i }));
 
-    await waitFor(() =>
-      expect(screen.getByText("List endpoint is not available yet on backend branch.")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByText("not implemented")).toBeInTheDocument());
   });
 });

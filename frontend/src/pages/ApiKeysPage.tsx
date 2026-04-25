@@ -14,8 +14,8 @@ export function ApiKeysPage() {
       const records = await listApiKeys(id);
       setKeys(records);
       setError(null);
-    } catch {
-      setError("List endpoint is not available yet on backend branch.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load API keys");
       setKeys([]);
     }
   };
@@ -44,8 +44,8 @@ export function ApiKeysPage() {
       await revokeApiKey(apiKey);
       setKeys((prev) => prev.map((item) => (item.api_key === apiKey ? { ...item, active: false } : item)));
       setError(null);
-    } catch {
-      setError("Revoke endpoint is not available yet on backend branch.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to revoke API key");
     }
   };
 

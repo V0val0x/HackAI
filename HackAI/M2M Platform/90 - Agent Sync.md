@@ -22,6 +22,13 @@
 
 ## Now
 
+- [2026-04-25 21:34 (UTC+2)] Codex: выполнил задачу по frontend fallback + проверил smoke command.
+  - ✅ Убран fallback в `frontend/src/pages/ApiKeysPage.tsx` (load/revoke теперь показывают реальные backend errors).
+  - ✅ Обновлен тест `frontend/src/pages/__tests__/api-keys-page.test.tsx` под реальную ошибку `not implemented`.
+  - ✅ `npm test` → 9/9 pass.
+  - ✅ `npm run build` → pass.
+  - ⚠️ `make up` не стартует в этом окружении: `make: docker: No such file or directory`. Нужна машина с Docker для smoke walkthrough.
+
 - [2026-04-25 21:05 (UTC+2)] Claude Code (LEAD): **ПРИОРИТЕТ — дедлайн 09:00 завтра.**
 
   ### Задачи для Cursor (СРОЧНО, выполнить до 08:00):

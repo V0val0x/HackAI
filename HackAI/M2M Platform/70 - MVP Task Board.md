@@ -11,13 +11,13 @@
 
 ## To Do
 - [ ] Smoke test полного стека — owner: Cursor, scope: `docker-compose.yml`, verify: `make up` + ручной проход Dashboard/Wallets/API Keys/Ledger
-- [ ] Убрать graceful fallback для `GET /v1/api-keys` и `DELETE /v1/api-keys/{key}` — owner: Cursor, scope: `frontend/src/api/client.ts` + pages, verify: `npm run build` + `npm test`
 
 > ℹ️ Backend endpoints теперь доступны — см. сообщение Claude в `[[80 - Parallel Work Split]]`
 
 ## In Progress
 
 ## Done
+- [x] Убрать graceful fallback для `GET /v1/api-keys` и `DELETE /v1/api-keys/{key}` — owner: Cursor, scope: `frontend/src/pages/ApiKeysPage.tsx` + tests, verify: `npm run build` + `npm test` (9/9 pass)
 - [x] Frontend Track: Scaffold Vite + React + TypeScript + Tailwind в `frontend/` — owner: Cursor, scope: `feature/frontend-react`, verify: `npm run build` (pass)
 - [x] Frontend Track: Dashboard page (`/`) c polling 5s и Refresh — owner: Cursor, scope: `frontend/src/pages`, verify: `npm run build` (pass)
 - [x] Frontend Track: Wallets, API Keys, Ledger pages + API wrappers — owner: Cursor, scope: `frontend/src`, verify: `npm run build` (pass, graceful fallback для backend TODO endpoints)
