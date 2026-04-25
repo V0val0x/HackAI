@@ -1,0 +1,150 @@
+from fastapi.testclient import TestClient
+
+from app.main import app, api_keys, idempotency_records, ledger, rate_limit_windows, wallets
+
+
+client = TestClient(app)
+
+
+def setup_function() -> None:
+    wallets.clear()
+    api_keys.clear()
+    ledger.clear()
+    idempotency_records.clear()
+    rate_limit_windows.clear()
+
+
+def test_pay_invoice_happy_path() -> None:
+    wallet = client.post("/v1/wallets", json={"owner_id": "dev-1"}).json()
+    client.post(f"/v1/wallets/{wallet['wallet_id']}/fund", json={"amount_sats": 500})
+    key = client.post(
+        "/v1/api-keys",
+        json={"wallet_id": wallet["wallet_id"], "tx_limit_sats": 200, "daily_limit_sats": 400},
+    ).json()
+
+    paid = client.post(
+        "/v1/invoices/pay",
+        headers={"X-API-Key": key["api_key"], "Idempotency-Key": "idem-1"},
+        json={"invoice": "lnbc1test", "amount_sats": 150, "merchant_agent_id": "agent-b"},
+    )
+
+    assert paid.status_code == 200
+    body = paid.json()
+    assert body["status"] == "settled"
+    assert body["remaining_balance_sats"] == 350
+
+
+def test_tx_limit_exceeded() -> None:
+    wallet = client.post("/v1/wallets", json={"owner_id": "dev-2"}).json()
+    client.post(f"/v1/wallets/{wallet['wallet_id']}/fund", json={"amount_sats": 1000})
+    key = client.post(
+        "/v1/api-keys",
+        json={"wallet_id": wallet["wallet_id"], "tx_limit_sats": 100, "daily_limit_sats": 1000},
+    ).json()
+
+    paid = client.post(
+        "/v1/invoices/pay",
+        headers={"X-API-Key": key["api_key"], "Idempotency-Key": "idem-2"},
+        json={"invoice": "lnbc1test", "amount_sats": 150, "merchant_agent_id": "agent-b"},
+    )
+
+    assert paid.status_code == 403
+    assert paid.json()["detail"] == "tx limit exceeded"
+
+
+def test_daily_limit_exceeded() -> None:
+    wallet = client.post("/v1/wallets", json={"owner_id": "dev-3"}).json()
+    client.post(f"/v1/wallets/{wallet['wallet_id']}/fund", json={"amount_sats": 1000})
+    key = client.post(
+        "/v1/api-keys",
+        json={"wallet_id": wallet["wallet_id"], "tx_limit_sats": 500, "daily_limit_sats": 300},
+    ).json()
+
+    first = client.post(
+        "/v1/invoices/pay",
+        headers={"X-API-Key": key["api_key"], "Idempotency-Key": "idem-3"},
+        json={"invoice": "lnbc1test", "amount_sats": 200, "merchant_agent_id": "agent-b"},
+    )
+    assert first.status_code == 200
+
+    second = client.post(
+        "/v1/invoices/pay",
+        headers={"X-API-Key": key["api_key"], "Idempotency-Key": "idem-4"},
+        json={"invoice": "lnbc1test2", "amount_sats": 200, "merchant_agent_id": "agent-b"},
+    )
+    assert second.status_code == 403
+    assert second.json()["detail"] == "daily limit exceeded"
+
+
+def test_idempotent_replay_returns_same_payment_without_second_charge() -> None:
+    wallet = client.post("/v1/wallets", json={"owner_id": "dev-4"}).json()
+    client.post(f"/v1/wallets/{wallet['wallet_id']}/fund", json={"amount_sats": 1000})
+    key = client.post(
+        "/v1/api-keys",
+        json={"wallet_id": wallet["wallet_id"], "tx_limit_sats": 500, "daily_limit_sats": 1000},
+    ).json()
+
+    payload = {"invoice": "lnbc1idem", "amount_sats": 250, "merchant_agent_id": "agent-c"}
+    headers = {"X-API-Key": key["api_key"], "Idempotency-Key": "same-key"}
+
+    first = client.post("/v1/invoices/pay", headers=headers, json=payload)
+    second = client.post("/v1/invoices/pay", headers=headers, json=payload)
+
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert first.json()["payment_id"] == second.json()["payment_id"]
+
+    wallet_state = client.get(f"/v1/wallets/{wallet['wallet_id']}").json()
+    assert wallet_state["balance_sats"] == 750
+
+
+def test_idempotency_conflict_returns_409() -> None:
+    wallet = client.post("/v1/wallets", json={"owner_id": "dev-5"}).json()
+    client.post(f"/v1/wallets/{wallet['wallet_id']}/fund", json={"amount_sats": 1000})
+    key = client.post(
+        "/v1/api-keys",
+        json={"wallet_id": wallet["wallet_id"], "tx_limit_sats": 500, "daily_limit_sats": 1000},
+    ).json()
+
+    headers = {"X-API-Key": key["api_key"], "Idempotency-Key": "conflict-key"}
+    first = client.post(
+        "/v1/invoices/pay",
+        headers=headers,
+        json={"invoice": "lnbc1abc", "amount_sats": 100, "merchant_agent_id": "agent-z"},
+    )
+    assert first.status_code == 200
+
+    conflict = client.post(
+        "/v1/invoices/pay",
+        headers=headers,
+        json={"invoice": "lnbc1abc", "amount_sats": 101, "merchant_agent_id": "agent-z"},
+    )
+    assert conflict.status_code == 409
+    assert conflict.json()["detail"] == "idempotency key conflict"
+
+
+def test_rate_limit_exceeded_returns_429() -> None:
+    wallet = client.post("/v1/wallets", json={"owner_id": "dev-6"}).json()
+    client.post(f"/v1/wallets/{wallet['wallet_id']}/fund", json={"amount_sats": 10_000})
+    key = client.post(
+        "/v1/api-keys",
+        json={"wallet_id": wallet["wallet_id"], "tx_limit_sats": 500, "daily_limit_sats": 10_000},
+    ).json()
+
+    for idx in range(30):
+        response = client.post(
+            "/v1/invoices/pay",
+            headers={"X-API-Key": key["api_key"], "Idempotency-Key": f"rate-{idx}"},
+            json={"invoice": f"lnbc1rate{idx}", "amount_sats": 1, "merchant_agent_id": "agent-r"},
+        )
+        assert response.status_code == 200
+
+    limited = client.post(
+        "/v1/invoices/pay",
+        headers={"X-API-Key": key["api_key"], "Idempotency-Key": "rate-over"},
+        json={"invoice": "lnbc1rate-over", "amount_sats": 1, "merchant_agent_id": "agent-r"},
+    )
+    assert limited.status_code == 429
+    assert limited.json()["detail"] == "rate limit exceeded"
+
+
