@@ -1,0 +1,166 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root,
+:root[data-theme-mode="light"] {
+  --signal-bg: #f5f7fb;
+  --signal-surface: #ffffff;
+  --signal-surface-strong: #eef2f8;
+  --signal-border: #d8e0ed;
+  --signal-text: #1d2a3c;
+  --signal-muted: #5e728f;
+  --signal-accent: #d88b2e;
+  --signal-accent-soft: #f4dfc0;
+  --signal-danger-bg: #fdecec;
+  --signal-danger-border: #f3c2c2;
+  --signal-danger-text: #9e3030;
+  --signal-success-bg: #e9f7ef;
+  --signal-success-text: #2d7b4f;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme-mode="light"]):not([data-theme-mode="dark"]) {
+    --signal-bg: #0d1420;
+    --signal-surface: #131d2b;
+    --signal-surface-strong: #1a2638;
+    --signal-border: #27354a;
+    --signal-text: #e7edf7;
+    --signal-muted: #9db0c8;
+    --signal-accent: #e3a657;
+    --signal-accent-soft: #3c2f1d;
+    --signal-danger-bg: #3d1f24;
+    --signal-danger-border: #6e313a;
+    --signal-danger-text: #ffb4bf;
+    --signal-success-bg: #1d3828;
+    --signal-success-text: #9de2b8;
+  }
+}
+
+:root[data-theme-mode="dark"] {
+  --signal-bg: #0d1420;
+  --signal-surface: #131d2b;
+  --signal-surface-strong: #1a2638;
+  --signal-border: #27354a;
+  --signal-text: #e7edf7;
+  --signal-muted: #9db0c8;
+  --signal-accent: #e3a657;
+  --signal-accent-soft: #3c2f1d;
+  --signal-danger-bg: #3d1f24;
+  --signal-danger-border: #6e313a;
+  --signal-danger-text: #ffb4bf;
+  --signal-success-bg: #1d3828;
+  --signal-success-text: #9de2b8;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+  background: linear-gradient(180deg, var(--signal-bg) 0%, color-mix(in oklab, var(--signal-bg), #ffffff 2%) 100%);
+  color: var(--signal-text);
+}
+
+.signal-print-shell {
+  color: var(--signal-text);
+}
+
+.signal-print-masthead {
+  border-bottom: 1px solid var(--signal-border);
+  background: color-mix(in oklab, var(--signal-surface), transparent 8%);
+  backdrop-filter: blur(8px);
+}
+
+.signal-print-masthead::after {
+  content: "LIVE SIGNAL";
+  position: absolute;
+  right: 1.5rem;
+  top: 0.35rem;
+  font-size: 10px;
+  letter-spacing: 0.24em;
+  color: var(--signal-muted);
+}
+
+.signal-brand {
+  font-family: "Roboto Slab", Georgia, serif;
+  letter-spacing: 0.015em;
+  font-size: 1.25rem;
+  color: var(--signal-text);
+}
+
+.signal-nav-link {
+  border: 1px solid transparent;
+  color: var(--signal-muted);
+}
+
+.signal-nav-link:hover {
+  border-color: var(--signal-border);
+  background: var(--signal-surface-strong);
+  color: var(--signal-text);
+}
+
+.signal-nav-active {
+  border: 1px solid var(--signal-accent);
+  background: var(--signal-accent-soft);
+  color: var(--signal-text);
+}
+
+.signal-panel {
+  border: 1px solid var(--signal-border);
+  background: var(--signal-surface);
+  border-radius: 14px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+}
+
+.signal-section-title {
+  letter-spacing: 0.01em;
+  color: var(--signal-text);
+}
+
+.signal-muted {
+  color: var(--signal-muted);
+}
+
+.signal-input {
+  border: 1px solid var(--signal-border);
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--signal-surface), var(--signal-bg) 15%);
+  color: var(--signal-text);
+}
+
+.signal-btn-primary {
+  border-radius: 10px;
+  border: 1px solid color-mix(in oklab, var(--signal-accent), #000000 12%);
+  background: var(--signal-accent);
+  color: #1c1407;
+  font-weight: 600;
+}
+
+.signal-btn-secondary {
+  border-radius: 10px;
+  border: 1px solid var(--signal-border);
+  background: var(--signal-surface-strong);
+  color: var(--signal-text);
+}
+
+.signal-alert-error {
+  border: 1px solid var(--signal-danger-border);
+  background: var(--signal-danger-bg);
+  color: var(--signal-danger-text);
+}
+
+.signal-badge-success {
+  background: var(--signal-success-bg);
+  color: var(--signal-success-text);
+}
+
+.signal-theme-switcher {
+  border: 1px solid var(--signal-border);
+  background: color-mix(in oklab, var(--signal-surface), var(--signal-bg) 12%);
+}
+
+.signal-theme-switcher .signal-nav-link,
+.signal-theme-switcher .signal-nav-active {
+  min-width: 56px;
+  text-align: center;
+}

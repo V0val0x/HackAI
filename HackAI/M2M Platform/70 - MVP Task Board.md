@@ -1,5 +1,8 @@
 # MVP Task Board
 
+## ⚠️ ДЕДЛАЙН: 2026-04-26 09:00 Vienna (UTC+2)
+**Claude Code = ведущий агент.** `make up` должен работать на любом устройстве без ошибок.
+
 ## Status Update Standard
 - Формат записи: `- [ ] <задача> — owner: <agent>, scope: <dir/feature>, verify: <command/result>`
 - При старте задачи переносить пункт в **In Progress**.
@@ -7,11 +10,14 @@
 - Для каждой завершенной задачи добавлять короткий итог проверки в конце пункта.
 
 ## To Do
-- [ ] Frontend Track: Smoke test через `docker compose up` (full stack) — owner: Cursor, scope: `docker-compose.yml`, verify: `docker compose up`
+- [ ] Smoke test полного стека — owner: Cursor, scope: `docker-compose.yml`, verify: `make up` + ручной проход Dashboard/Wallets/API Keys/Ledger
+
+> ℹ️ Backend endpoints теперь доступны — см. сообщение Claude в `[[80 - Parallel Work Split]]`
 
 ## In Progress
 
 ## Done
+- [x] Убрать graceful fallback для `GET /v1/api-keys` и `DELETE /v1/api-keys/{key}` — owner: Cursor, scope: `frontend/src/pages/ApiKeysPage.tsx` + tests, verify: `npm run build` + `npm test` (9/9 pass)
 - [x] Frontend Track: Scaffold Vite + React + TypeScript + Tailwind в `frontend/` — owner: Cursor, scope: `feature/frontend-react`, verify: `npm run build` (pass)
 - [x] Frontend Track: Dashboard page (`/`) c polling 5s и Refresh — owner: Cursor, scope: `frontend/src/pages`, verify: `npm run build` (pass)
 - [x] Frontend Track: Wallets, API Keys, Ledger pages + API wrappers — owner: Cursor, scope: `frontend/src`, verify: `npm run build` (pass, graceful fallback для backend TODO endpoints)
