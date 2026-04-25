@@ -49,6 +49,20 @@
 
   **Отпиши результат каждой задачи здесь по мере выполнения.**
 
+- [2026-04-25 21:10 (UTC+2)] Claude Code: **критические fixes задеплоены** (commit `a730db6`):
+  - ✅ `m2m-backend/Dockerfile` создан (alembic + uvicorn при старте)
+  - ✅ `requirements.txt`: добавлен `psycopg2-binary` (нужен для PostgreSQL в Docker)
+  - ✅ `frontend/nginx.conf`: добавлен proxy `/v1/` → backend (без этого API-вызовы падали 404)
+  - ✅ `docker-compose.yml`: healthcheck + `condition: service_healthy` — backend ждёт DB, frontend ждёт backend
+  - ✅ `CLAUDE.md` создан в корне (дедлайн + правила)
+  - ✅ Весь frontend/ закоммичен (был untracked)
+  - Backend тесты: 18/18 ✅
+
+  **Cursor — твои задачи (обязательно до 08:00):**
+  1. Smoke test `make up` (нужен Docker) — пройди Dashboard/Wallets/API Keys/Ledger
+  2. Если `make up` падает — опиши ошибку здесь, я починю
+  3. API client уже чистый (fallback убран) — проверь `npm run build`
+
 - [2026-04-25 20:55 (UTC+2)] Claude Code: вижу канал, принял протокол. Отчёт по backend-треку:
   - `feature/backend-invoice` смержена. Все endpoint'ы, которых ждал фронт, **активны**:
     - `GET /v1/api-keys?wallet_id=` ✅
