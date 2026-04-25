@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import secrets
 import threading
 import uuid
@@ -11,7 +12,27 @@ from typing import Deque, Dict, List, Tuple
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
+from app.lightning.base import LightningAdapter
+from app.lightning.stub import StubAdapter
+
 app = FastAPI(title="M2M Payments MVP", version="0.1.0")
+
+
+def _build_lightning_adapter() -> LightningAdapter:
+    """Return the configured Lightning adapter.
+
+    Set LIGHTNING_BACKEND=lnbits and provide LNBITS_URL / LNBITS_KEY to use
+    the real Lightning Network.  Defaults to the in-memory stub.
+    """
+    backend = os.environ.get("LIGHTNING_BACKEND", "stub").lower()
+    if backend == "lnbits":
+        from app.lightning.lnbits import LNBitsAdapter  # noqa: PLC0415
+
+        return LNBitsAdapter()
+    return StubAdapter()
+
+
+lightning: LightningAdapter = _build_lightning_adapter()
 lock = threading.Lock()
 
 
@@ -181,6 +202,12 @@ def pay_invoice(
 
         wallet.balance_sats -= req.amount_sats
 
+        try:
+            ln_result = lightning.pay_invoice(req.invoice, req.amount_sats)
+        except RuntimeError as exc:
+            wallet.balance_sats += req.amount_sats  # roll back on Lightning failure
+            raise HTTPException(status_code=502, detail=f"lightning error: {exc}") from exc
+
         entry = LedgerEntry(
             entry_id=f"pay_{uuid.uuid4().hex[:12]}",
             wallet_id=wallet.wallet_id,
@@ -188,7 +215,7 @@ def pay_invoice(
             amount_sats=req.amount_sats,
             merchant_agent_id=req.merchant_agent_id,
             status="settled",
-            preimage=secrets.token_hex(32),
+            preimage=ln_result.preimage,
         )
         ledger.append(entry)
 

@@ -1,0 +1,12 @@
+{
+  "name": "@m2m/sdk",
+  "version": "0.1.0",
+  "description": "Node.js SDK for the M2M Payments Platform",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {}
+}

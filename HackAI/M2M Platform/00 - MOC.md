@@ -16,7 +16,11 @@
 - [x] Сформулирована архитектура и роли
 - [x] Зафиксированы минимальные API-контракты
 - [x] Создан backend-скелет FastAPI
-- [ ] Подключен реальный Lightning (LNBits/NWC)
+- [x] Lightning adapter layer (stub + LNBitsAdapter, выбор через `LIGHTNING_BACKEND`)
+- [x] Python SDK (`sdk/python/m2m_sdk`)
+- [x] Node.js SDK (`sdk/node`)
+- [x] E2E demo двух агентов (`demo/demo_two_agents.py`)
+- [ ] Подключен реальный Lightning (LNBits/NWC) — конфигурация через env, адаптер реализован
 - [ ] Добавлен Dashboard для людей
 
 ## Definition of Done (MVP)

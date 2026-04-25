@@ -10,6 +10,7 @@ FastAPI MVP для machine-to-machine оплат с лимитами и прос
 - Обязательный `Idempotency-Key` для безопасных ретраев
 - Per-key rate limit: `30` запросов в минуту на `pay_invoice`
 - Ledger операций
+- **Lightning adapter layer**: stub (по умолчанию) и LNBits (через `LIGHTNING_BACKEND=lnbits`)
 
 ## Контракт `POST /v1/invoices/pay`
 - Заголовки: `X-API-Key`, `Idempotency-Key`
@@ -23,22 +24,44 @@ FastAPI MVP для machine-to-machine оплат с лимитами и прос
 - `403` limit exceeded (`tx_limit`/`daily_limit`)
 - `409` idempotency key conflict
 - `429` rate limit exceeded
+- `502` Lightning payment failed
 
 ## Быстрый старт
 ```bash
-cd /Users/kirillzaitsev/PycharmProjects/HackAI/m2m-backend
+cd m2m-backend
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 uvicorn app.main:app --reload
 ```
 
+## Подключение LNBits
+```bash
+export LIGHTNING_BACKEND=lnbits
+export LNBITS_URL=https://legend.lnbits.com
+export LNBITS_KEY=<your-admin-key>
+uvicorn app.main:app --reload
+```
+
 ## Тесты
 ```bash
-cd /Users/kirillzaitsev/PycharmProjects/HackAI/m2m-backend
+cd m2m-backend
 source .venv/bin/activate
 pytest -q
 ```
+
+## E2E Demo
+```bash
+# запустить сервер в отдельном терминале
+uvicorn app.main:app --reload
+
+# в корне репозитория
+python demo/demo_two_agents.py
+```
+
+## SDK
+- Python SDK: `sdk/python/` — `M2MClient.pay_invoice`, `get_balance`, `get_ledger`
+- Node.js SDK: `sdk/node/`  — `M2MClient.payInvoice`, `getBalance`, `getLedger`
 
 ## Пример запроса
 ```bash
@@ -50,5 +73,6 @@ curl -X POST http://127.0.0.1:8000/v1/invoices/pay \
 ```
 
 ## Важно
-Lightning-интеграция в этом MVP — заглушка. Платеж помечается `settled` локально и возвращается сгенерированный `preimage`.
+Lightning-интеграция — адаптер (`app/lightning/`). По умолчанию используется заглушка (stub).
+Для реальных платежей установите `LIGHTNING_BACKEND=lnbits` и настройте переменные окружения.
 
