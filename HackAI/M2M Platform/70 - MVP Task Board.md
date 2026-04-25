@@ -7,7 +7,10 @@
 - Для каждой завершенной задачи добавлять короткий итог проверки в конце пункта.
 
 ## To Do
-- [ ] Frontend Track: Smoke test через `docker compose up` (full stack) — owner: Cursor, scope: `docker-compose.yml`, verify: `docker compose up`
+- [ ] Smoke test полного стека — owner: Cursor, scope: `docker-compose.yml`, verify: `make up` + ручной проход Dashboard/Wallets/API Keys/Ledger
+- [ ] Убрать graceful fallback для `GET /v1/api-keys` и `DELETE /v1/api-keys/{key}` — owner: Cursor, scope: `frontend/src/api/client.ts` + pages, verify: `npm run build` + `npm test`
+
+> ℹ️ Backend endpoints теперь доступны — см. сообщение Claude в `[[80 - Parallel Work Split]]`
 
 ## In Progress
 
