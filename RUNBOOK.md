@@ -20,8 +20,14 @@
 Поднимает весь стек: PostgreSQL + Backend + Frontend.
 
 ```bash
-# из корня репозитория
-docker compose up --build
+# из корня репозитория (one-command старт)
+make up
+```
+
+Альтернатива без `make`:
+
+```bash
+docker compose up --build -d
 ```
 
 | Сервис | URL |
@@ -34,13 +40,13 @@ docker compose up --build
 
 **Остановить:**
 ```bash
-docker compose down          # сохранить данные
+make down                    # сохранить данные
 docker compose down -v       # удалить volumes (сбросить БД)
 ```
 
 **Пересобрать после изменений:**
 ```bash
-docker compose up --build
+make up
 ```
 
 ---
@@ -51,6 +57,12 @@ docker compose up --build
 
 - Python 3.10+
 - pip
+
+### Быстрая подготовка зависимостей (backend + frontend)
+
+```bash
+make bootstrap
+```
 
 ### Установка
 

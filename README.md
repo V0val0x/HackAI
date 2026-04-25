@@ -104,15 +104,32 @@ LNBITS_KEY=your_admin_key
 
 ## Быстрый старт
 
-**Docker (рекомендуется):**
+### Вариант 1: максимально просто (рекомендуется)
+
 ```bash
-docker compose up
+make up
 ```
+
+Этого достаточно, чтобы поднять весь стек одной командой (PostgreSQL + Backend + Frontend).
+
 - Frontend: http://localhost:5173
 - Backend API: http://localhost:8000
 - Swagger: http://localhost:8000/docs
 
-**Локально:** см. [`RUNBOOK.md`](RUNBOOK.md)
+Полезные команды:
+
+```bash
+make logs   # смотреть логи всех сервисов
+make down   # остановить стек
+```
+
+### Вариант 2: локальная разработка без Docker
+
+```bash
+make bootstrap
+```
+
+Дальше см. подробный пошаговый запуск в [`RUNBOOK.md`](RUNBOOK.md).
 
 ## Тесты
 
