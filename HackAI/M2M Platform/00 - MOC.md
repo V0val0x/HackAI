@@ -20,8 +20,9 @@
 - [x] Python SDK (`sdk/python/m2m_sdk`)
 - [x] Node.js SDK (`sdk/node`)
 - [x] E2E demo двух агентов (`demo/demo_two_agents.py`)
-- [ ] Подключен реальный Lightning (LNBits/NWC) — конфигурация через env, адаптер реализован
-- [ ] Добавлен Dashboard для людей
+- [x] Подключен реальный Lightning (LNBits/NWC) — конфигурация через env, адаптер реализован
+- [x] Добавлен Dashboard для людей (`GET /dashboard`) — HTML-страница с таблицами кошельков и платежей
+- [x] SQLAlchemy ORM вместо in-memory store — поддержка SQLite (тесты) и PostgreSQL (prod через `DATABASE_URL`)
 
 ## Definition of Done (MVP)
 1. Агент с API-ключом может вызвать `pay_invoice`.

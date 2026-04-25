@@ -1,16 +1,45 @@
+from __future__ import annotations
+
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 from fastapi.testclient import TestClient
 
-from app.main import app, api_keys, idempotency_records, ledger, rate_limit_windows, wallets
+from app.database import Base, get_db
+from app.main import app as fastapi_app
+from app.main import rate_limit_windows
+import app.models  # noqa: F401 — registers models with Base
+
+SQLALCHEMY_DATABASE_URL = "sqlite:///:memory:"
+
+engine = create_engine(
+    SQLALCHEMY_DATABASE_URL,
+    connect_args={"check_same_thread": False},
+    poolclass=StaticPool,
+)
+TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+
+Base.metadata.create_all(bind=engine)
 
 
-client = TestClient(app)
+def override_get_db():
+    db = TestingSessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+fastapi_app.dependency_overrides[get_db] = override_get_db
+client = TestClient(fastapi_app)
 
 
 def setup_function() -> None:
-    wallets.clear()
-    api_keys.clear()
-    ledger.clear()
-    idempotency_records.clear()
+    db = TestingSessionLocal()
+    for table in reversed(Base.metadata.sorted_tables):
+        db.execute(table.delete())
+    db.commit()
+    db.close()
     rate_limit_windows.clear()
 
 
@@ -148,3 +177,14 @@ def test_rate_limit_exceeded_returns_429() -> None:
     assert limited.json()["detail"] == "rate limit exceeded"
 
 
+def test_dashboard_returns_html() -> None:
+    response = client.get("/dashboard")
+    assert response.status_code == 200
+    assert "text/html" in response.headers["content-type"]
+    assert "M2M" in response.text
+
+
+def test_dashboard_shows_wallet_data() -> None:
+    client.post("/v1/wallets", json={"owner_id": "dash-owner"})
+    response = client.get("/dashboard")
+    assert "dash-owner" in response.text
