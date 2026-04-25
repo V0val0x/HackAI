@@ -35,23 +35,23 @@ export function LedgerPage() {
 
   return (
     <section className="space-y-6">
-      <h1 className="text-2xl font-semibold text-slate-100">Ledger</h1>
+      <h1 className="signal-section-title text-2xl font-semibold">Ledger</h1>
 
-      <form onSubmit={submitFilter} className="flex gap-2">
+      <form onSubmit={submitFilter} className="signal-panel flex gap-2 rounded-xl p-4">
         <input
           value={walletFilter}
           onChange={(event) => setWalletFilter(event.target.value)}
           placeholder="wallet_id filter"
-          className="w-80 rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
+          className="signal-input w-80 px-3 py-2 text-sm"
         />
-        <button className="rounded-md bg-brand-amber px-4 py-2 text-sm font-semibold text-slate-900">Apply</button>
+        <button className="signal-btn-primary px-4 py-2 text-sm">Apply</button>
       </form>
 
-      {error ? <p className="rounded-md border border-rose-700 bg-rose-900/40 p-3 text-sm text-rose-200">{error}</p> : null}
+      {error ? <p className="signal-alert-error rounded-md p-3 text-sm">{error}</p> : null}
 
-      <div className="overflow-hidden rounded-xl border border-slate-800 bg-slate-900">
+      <div className="signal-panel overflow-hidden rounded-xl">
         <table className="w-full text-left text-sm">
-          <thead className="bg-slate-950 text-xs uppercase tracking-wide text-slate-400">
+          <thead className="signal-muted bg-transparent text-xs uppercase tracking-wide">
             <tr>
               <th className="px-4 py-3">Payment ID</th>
               <th className="px-4 py-3">Wallet</th>
@@ -70,13 +70,13 @@ export function LedgerPage() {
               </tr>
             ) : (
               entries.map((entry) => (
-                <tr key={entry.entry_id} className="border-t border-slate-800">
+                <tr key={entry.entry_id} className="border-t border-[var(--signal-border)]">
                   <td className="px-4 py-3 font-mono">{entry.entry_id}</td>
                   <td className="px-4 py-3 font-mono">{entry.wallet_id}</td>
                   <td className="px-4 py-3">{entry.amount_sats}</td>
                   <td className="px-4 py-3">{entry.merchant_agent_id}</td>
                   <td className="px-4 py-3">
-                    <span className="rounded-full bg-emerald-900/50 px-2 py-1 text-xs text-emerald-300">{entry.status}</span>
+                    <span className="signal-badge-success rounded-full px-2 py-1 text-xs">{entry.status}</span>
                   </td>
                   <td className="px-4 py-3">{new Date(entry.created_at).toLocaleString()}</td>
                 </tr>

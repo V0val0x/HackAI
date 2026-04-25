@@ -59,50 +59,50 @@ export function WalletsPage() {
 
   return (
     <section className="space-y-6">
-      <h1 className="text-2xl font-semibold text-slate-100">Wallets</h1>
-      {error ? <p className="rounded-md border border-rose-700 bg-rose-900/40 p-3 text-sm text-rose-200">{error}</p> : null}
+      <h1 className="signal-section-title text-2xl font-semibold">Wallets</h1>
+      {error ? <p className="signal-alert-error rounded-md p-3 text-sm">{error}</p> : null}
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <form onSubmit={submitCreate} className="space-y-3 rounded-xl border border-slate-800 bg-slate-900 p-4">
-          <h2 className="text-sm font-medium text-slate-200">Create Wallet</h2>
+        <form onSubmit={submitCreate} className="signal-panel space-y-3 rounded-xl p-4">
+          <h2 className="text-sm font-medium">Create Wallet</h2>
           <input
             value={ownerId}
             onChange={(event) => setOwnerId(event.target.value)}
             placeholder="owner_id"
-            className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
+            className="signal-input w-full px-3 py-2 text-sm"
           />
           <button
             disabled={busy || !ownerId.trim()}
-            className="rounded-md bg-brand-amber px-4 py-2 text-sm font-semibold text-slate-900 disabled:cursor-not-allowed disabled:opacity-50"
+            className="signal-btn-primary px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-50"
           >
             Create Wallet
           </button>
         </form>
 
-        <form onSubmit={submitFund} className="space-y-3 rounded-xl border border-slate-800 bg-slate-900 p-4">
-          <h2 className="text-sm font-medium text-slate-200">Fund Wallet</h2>
+        <form onSubmit={submitFund} className="signal-panel space-y-3 rounded-xl p-4">
+          <h2 className="text-sm font-medium">Fund Wallet</h2>
           <input
             value={fundWalletId}
             onChange={(event) => setFundWalletId(event.target.value)}
             placeholder="wallet_id"
-            className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
+            className="signal-input w-full px-3 py-2 text-sm"
           />
           <input
             value={fundAmount}
             onChange={(event) => setFundAmount(event.target.value)}
             placeholder="amount_sats"
             type="number"
-            className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
+            className="signal-input w-full px-3 py-2 text-sm"
           />
-          <button disabled={busy} className="rounded-md bg-brand-amber px-4 py-2 text-sm font-semibold text-slate-900">
+          <button disabled={busy} className="signal-btn-primary px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-50">
             Fund Wallet
           </button>
         </form>
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-slate-800 bg-slate-900">
+      <div className="signal-panel overflow-hidden rounded-xl">
         <table className="w-full text-left text-sm">
-          <thead className="bg-slate-950 text-xs uppercase tracking-wide text-slate-400">
+          <thead className="signal-muted bg-transparent text-xs uppercase tracking-wide">
             <tr>
               <th className="px-4 py-3">ID</th>
               <th className="px-4 py-3">Owner</th>
@@ -119,7 +119,7 @@ export function WalletsPage() {
               </tr>
             ) : (
               wallets.map((wallet) => (
-                <tr key={wallet.wallet_id} className="border-t border-slate-800">
+                <tr key={wallet.wallet_id} className="border-t border-[var(--signal-border)]">
                   <td className="px-4 py-3 font-mono">{wallet.wallet_id}</td>
                   <td className="px-4 py-3">{wallet.owner_id}</td>
                   <td className="px-4 py-3">{wallet.balance_sats.toLocaleString()}</td>

@@ -38,20 +38,20 @@ export function DashboardPage() {
 
   return (
     <section className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="signal-panel flex items-center justify-between rounded-xl p-4">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-100">Dashboard</h1>
-          <p className="mt-1 text-sm text-slate-400">Auto-refresh every 5 seconds. Last update: {lastUpdatedText}</p>
+          <h1 className="signal-section-title text-2xl font-semibold">Dashboard</h1>
+          <p className="signal-muted mt-1 text-sm">Auto-refresh every 5 seconds. Last update: {lastUpdatedText}</p>
         </div>
         <button
           onClick={() => void load()}
-          className="rounded-md border border-slate-700 bg-slate-800 px-4 py-2 text-sm text-slate-200 hover:bg-slate-700"
+          className="signal-btn-secondary px-4 py-2 text-sm font-medium"
         >
           Refresh
         </button>
       </div>
 
-      {error ? <p className="rounded-md border border-rose-700 bg-rose-900/40 p-3 text-sm text-rose-200">{error}</p> : null}
+      {error ? <p className="signal-alert-error rounded-md p-3 text-sm">{error}</p> : null}
 
       <div className="grid gap-4 md:grid-cols-3">
         <StatCard label="Wallets" value={loading ? "..." : walletCount} subLabel="active wallets" />
