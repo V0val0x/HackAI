@@ -1,84 +1,62 @@
 from __future__ import annotations
 
+import json
 import os
 import secrets
 import threading
 import uuid
 from collections import deque
-from dataclasses import dataclass, field
-from datetime import datetime, timezone
-from typing import Deque, Dict, List, Tuple
+from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
+from typing import Deque, Dict
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
+from app.database import create_tables, get_db
 from app.lightning.base import LightningAdapter
 from app.lightning.stub import StubAdapter
+from app.models import ApiKey as ApiKeyModel
+from app.models import IdempotencyRecord as IdempotencyModel
+from app.models import Invoice as InvoiceModel
+from app.models import LedgerEntry as LedgerModel
+from app.models import Wallet as WalletModel
 
-app = FastAPI(title="M2M Payments MVP", version="0.1.0")
+IDEMPOTENCY_TTL_SECONDS = 3600
+RATE_LIMIT_PER_MINUTE = 30
+
+lock = threading.Lock()
+rate_limit_windows: Dict[str, Deque[datetime]] = {}
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    create_tables()
+    yield
+
+
+app = FastAPI(title="M2M Payments MVP", version="0.1.0", lifespan=lifespan)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173", "http://localhost:80", "http://localhost"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 def _build_lightning_adapter() -> LightningAdapter:
-    """Return the configured Lightning adapter.
-
-    Set LIGHTNING_BACKEND=lnbits and provide LNBITS_URL / LNBITS_KEY to use
-    the real Lightning Network.  Defaults to the in-memory stub.
-    """
     backend = os.environ.get("LIGHTNING_BACKEND", "stub").lower()
     if backend == "lnbits":
         from app.lightning.lnbits import LNBitsAdapter  # noqa: PLC0415
-
         return LNBitsAdapter()
     return StubAdapter()
 
 
 lightning: LightningAdapter = _build_lightning_adapter()
-lock = threading.Lock()
-
-
-@dataclass
-class Wallet:
-    wallet_id: str
-    owner_id: str
-    balance_sats: int = 0
-
-
-@dataclass
-class ApiKey:
-    key: str
-    wallet_id: str
-    tx_limit_sats: int
-    daily_limit_sats: int
-    active: bool = True
-
-
-@dataclass
-class LedgerEntry:
-    entry_id: str
-    wallet_id: str
-    invoice: str
-    amount_sats: int
-    merchant_agent_id: str
-    status: str
-    preimage: str
-    created_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
-
-
-@dataclass
-class IdempotencyRecord:
-    payload_fingerprint: str
-    response: dict
-    created_at: datetime
-
-
-wallets: Dict[str, Wallet] = {}
-api_keys: Dict[str, ApiKey] = {}
-ledger: List[LedgerEntry] = []
-idempotency_records: Dict[Tuple[str, str], IdempotencyRecord] = {}
-rate_limit_windows: Dict[str, Deque[datetime]] = {}
-
-IDEMPOTENCY_TTL_SECONDS = 3600
-RATE_LIMIT_PER_MINUTE = 30
 
 
 class CreateWalletRequest(BaseModel):
@@ -101,60 +79,66 @@ class PayInvoiceRequest(BaseModel):
     merchant_agent_id: str = Field(min_length=1)
 
 
+class CreateInvoiceRequest(BaseModel):
+    amount_sats: int = Field(gt=0)
+    description: str = Field(default="", max_length=256)
+    expires_in_seconds: int = Field(default=3600, gt=0, le=86400)
+
+
 @app.get("/health")
 def health() -> dict:
     return {"status": "ok"}
 
 
 @app.post("/v1/wallets")
-def create_wallet(req: CreateWalletRequest) -> dict:
+def create_wallet(req: CreateWalletRequest, db: Session = Depends(get_db)) -> dict:
     wallet_id = f"wal_{uuid.uuid4().hex[:12]}"
-    with lock:
-        wallets[wallet_id] = Wallet(wallet_id=wallet_id, owner_id=req.owner_id)
+    wallet = WalletModel(wallet_id=wallet_id, owner_id=req.owner_id, balance_sats=0)
+    db.add(wallet)
+    db.commit()
     return {"wallet_id": wallet_id, "owner_id": req.owner_id, "balance_sats": 0}
 
 
 @app.post("/v1/wallets/{wallet_id}/fund")
-def fund_wallet(wallet_id: str, req: FundWalletRequest) -> dict:
-    with lock:
-        wallet = wallets.get(wallet_id)
-        if not wallet:
-            raise HTTPException(status_code=404, detail="wallet not found")
-        wallet.balance_sats += req.amount_sats
-        balance = wallet.balance_sats
-    return {"wallet_id": wallet_id, "balance_sats": balance}
+def fund_wallet(wallet_id: str, req: FundWalletRequest, db: Session = Depends(get_db)) -> dict:
+    wallet = db.get(WalletModel, wallet_id)
+    if not wallet:
+        raise HTTPException(status_code=404, detail="wallet not found")
+    wallet.balance_sats += req.amount_sats
+    db.commit()
+    return {"wallet_id": wallet_id, "balance_sats": wallet.balance_sats}
 
 
 @app.get("/v1/wallets/{wallet_id}")
-def get_wallet(wallet_id: str) -> dict:
-    with lock:
-        wallet = wallets.get(wallet_id)
-        if not wallet:
-            raise HTTPException(status_code=404, detail="wallet not found")
-        spent_today = _spent_today(wallet_id)
-        return {
-            "wallet_id": wallet_id,
-            "owner_id": wallet.owner_id,
-            "balance_sats": wallet.balance_sats,
-            "spent_today_sats": spent_today,
-        }
+def get_wallet(wallet_id: str, db: Session = Depends(get_db)) -> dict:
+    wallet = db.get(WalletModel, wallet_id)
+    if not wallet:
+        raise HTTPException(status_code=404, detail="wallet not found")
+    spent = _spent_today(db, wallet_id)
+    return {
+        "wallet_id": wallet_id,
+        "owner_id": wallet.owner_id,
+        "balance_sats": wallet.balance_sats,
+        "spent_today_sats": spent,
+    }
 
 
 @app.post("/v1/api-keys")
-def create_api_key(req: CreateApiKeyRequest) -> dict:
-    with lock:
-        wallet = wallets.get(req.wallet_id)
-        if not wallet:
-            raise HTTPException(status_code=404, detail="wallet not found")
-        api_key = f"sk_m2m_{secrets.token_urlsafe(24)}"
-        api_keys[api_key] = ApiKey(
-            key=api_key,
-            wallet_id=req.wallet_id,
-            tx_limit_sats=req.tx_limit_sats,
-            daily_limit_sats=req.daily_limit_sats,
-        )
+def create_api_key(req: CreateApiKeyRequest, db: Session = Depends(get_db)) -> dict:
+    wallet = db.get(WalletModel, req.wallet_id)
+    if not wallet:
+        raise HTTPException(status_code=404, detail="wallet not found")
+    api_key_value = f"sk_m2m_{secrets.token_urlsafe(24)}"
+    key = ApiKeyModel(
+        key=api_key_value,
+        wallet_id=req.wallet_id,
+        tx_limit_sats=req.tx_limit_sats,
+        daily_limit_sats=req.daily_limit_sats,
+    )
+    db.add(key)
+    db.commit()
     return {
-        "api_key": api_key,
+        "api_key": api_key_value,
         "wallet_id": req.wallet_id,
         "tx_limit_sats": req.tx_limit_sats,
         "daily_limit_sats": req.daily_limit_sats,
@@ -166,49 +150,50 @@ def pay_invoice(
     req: PayInvoiceRequest,
     x_api_key: str = Header(default="", alias="X-API-Key"),
     idempotency_key: str = Header(default="", alias="Idempotency-Key"),
+    db: Session = Depends(get_db),
 ) -> dict:
     if not idempotency_key:
         raise HTTPException(status_code=400, detail="missing Idempotency-Key")
 
     payload_fingerprint = _request_fingerprint(req)
+    _cleanup_idempotency_records(db)
 
     with lock:
-        _cleanup_idempotency_records()
-
-        key = api_keys.get(x_api_key)
+        key = db.get(ApiKeyModel, x_api_key)
         if not key or not key.active:
             raise HTTPException(status_code=401, detail="invalid api key")
 
-        existing = idempotency_records.get((x_api_key, idempotency_key))
+        existing = db.get(IdempotencyModel, (x_api_key, idempotency_key))
         if existing:
             if existing.payload_fingerprint != payload_fingerprint:
                 raise HTTPException(status_code=409, detail="idempotency key conflict")
-            return existing.response
+            return json.loads(existing.response_json)
 
         _enforce_rate_limit(x_api_key)
 
-        wallet = wallets.get(key.wallet_id)
+        wallet = db.get(WalletModel, key.wallet_id)
         if not wallet:
             raise HTTPException(status_code=404, detail="wallet not found")
 
         if req.amount_sats > key.tx_limit_sats:
             raise HTTPException(status_code=403, detail="tx limit exceeded")
 
-        if _spent_today(wallet.wallet_id) + req.amount_sats > key.daily_limit_sats:
+        if _spent_today(db, wallet.wallet_id) + req.amount_sats > key.daily_limit_sats:
             raise HTTPException(status_code=403, detail="daily limit exceeded")
 
         if wallet.balance_sats < req.amount_sats:
             raise HTTPException(status_code=402, detail="insufficient balance")
 
         wallet.balance_sats -= req.amount_sats
+        db.flush()
 
         try:
             ln_result = lightning.pay_invoice(req.invoice, req.amount_sats)
         except RuntimeError as exc:
-            wallet.balance_sats += req.amount_sats  # roll back on Lightning failure
+            db.rollback()
             raise HTTPException(status_code=502, detail=f"lightning error: {exc}") from exc
 
-        entry = LedgerEntry(
+        entry = LedgerModel(
             entry_id=f"pay_{uuid.uuid4().hex[:12]}",
             wallet_id=wallet.wallet_id,
             invoice=req.invoice,
@@ -216,8 +201,16 @@ def pay_invoice(
             merchant_agent_id=req.merchant_agent_id,
             status="settled",
             preimage=ln_result.preimage,
+            created_at=datetime.now(timezone.utc),
         )
-        ledger.append(entry)
+        db.add(entry)
+
+        # mark platform invoice as paid if bolt11 matches
+        matched_invoice = (
+            db.query(InvoiceModel).filter(InvoiceModel.bolt11 == req.invoice).first()
+        )
+        if matched_invoice and matched_invoice.status == "pending":
+            matched_invoice.status = "paid"
 
         response = {
             "payment_id": entry.entry_id,
@@ -226,53 +219,230 @@ def pay_invoice(
             "amount_sats": entry.amount_sats,
             "remaining_balance_sats": wallet.balance_sats,
         }
-        idempotency_records[(x_api_key, idempotency_key)] = IdempotencyRecord(
+        idem = IdempotencyModel(
+            api_key=x_api_key,
+            idempotency_key=idempotency_key,
             payload_fingerprint=payload_fingerprint,
-            response=response,
+            response_json=json.dumps(response),
             created_at=datetime.now(timezone.utc),
         )
+        db.add(idem)
+        db.commit()
 
     return response
 
 
-@app.get("/v1/ledger")
-def get_ledger() -> list:
-    with lock:
-        return [
-            {
-                "entry_id": item.entry_id,
-                "wallet_id": item.wallet_id,
-                "amount_sats": item.amount_sats,
-                "merchant_agent_id": item.merchant_agent_id,
-                "status": item.status,
-                "created_at": item.created_at,
-            }
-            for item in ledger
-        ]
+@app.get("/v1/api-keys")
+def list_api_keys(wallet_id: str = Query(...), db: Session = Depends(get_db)) -> list:
+    keys = db.query(ApiKeyModel).filter(ApiKeyModel.wallet_id == wallet_id).all()
+    return [
+        {
+            "api_key": k.key,
+            "wallet_id": k.wallet_id,
+            "tx_limit_sats": k.tx_limit_sats,
+            "daily_limit_sats": k.daily_limit_sats,
+            "active": k.active,
+        }
+        for k in keys
+    ]
 
 
-def _spent_today(wallet_id: str) -> int:
-    today = datetime.now(timezone.utc).date()
-    return sum(
-        item.amount_sats
-        for item in ledger
-        if item.wallet_id == wallet_id and datetime.fromisoformat(item.created_at).date() == today
+@app.delete("/v1/api-keys/{key}")
+def revoke_api_key(key: str, db: Session = Depends(get_db)) -> dict:
+    api_key = db.get(ApiKeyModel, key)
+    if not api_key:
+        raise HTTPException(status_code=404, detail="api key not found")
+    api_key.active = False
+    db.commit()
+    return {"revoked": True}
+
+
+@app.post("/v1/invoices", status_code=201)
+def create_invoice(
+    req: CreateInvoiceRequest,
+    x_api_key: str = Header(default="", alias="X-API-Key"),
+    db: Session = Depends(get_db),
+) -> dict:
+    key = db.get(ApiKeyModel, x_api_key)
+    if not key or not key.active:
+        raise HTTPException(status_code=401, detail="invalid api key")
+
+    invoice_id = f"inv_{uuid.uuid4().hex[:12]}"
+    bolt11 = f"lnbc{req.amount_sats}u1stub_{secrets.token_hex(16)}"
+    expires_at = datetime.now(timezone.utc) + timedelta(seconds=req.expires_in_seconds)
+
+    inv = InvoiceModel(
+        invoice_id=invoice_id,
+        wallet_id=key.wallet_id,
+        bolt11=bolt11,
+        amount_sats=req.amount_sats,
+        description=req.description,
+        status="pending",
+        expires_at=expires_at,
+        created_at=datetime.now(timezone.utc),
     )
+    db.add(inv)
+    db.commit()
+
+    return {
+        "invoice_id": invoice_id,
+        "bolt11": bolt11,
+        "amount_sats": req.amount_sats,
+        "description": req.description,
+        "status": "pending",
+        "expires_at": expires_at.isoformat(),
+    }
+
+
+@app.get("/v1/invoices/{invoice_id}")
+def get_invoice(invoice_id: str, db: Session = Depends(get_db)) -> dict:
+    inv = db.get(InvoiceModel, invoice_id)
+    if not inv:
+        raise HTTPException(status_code=404, detail="invoice not found")
+    return {
+        "invoice_id": inv.invoice_id,
+        "wallet_id": inv.wallet_id,
+        "bolt11": inv.bolt11,
+        "amount_sats": inv.amount_sats,
+        "description": inv.description,
+        "status": inv.status,
+        "expires_at": inv.expires_at.isoformat(),
+        "created_at": inv.created_at.isoformat(),
+    }
+
+
+@app.get("/v1/ledger")
+def get_ledger(
+    wallet_id: str | None = Query(default=None),
+    db: Session = Depends(get_db),
+) -> list:
+    q = db.query(LedgerModel)
+    if wallet_id:
+        q = q.filter(LedgerModel.wallet_id == wallet_id)
+    entries = q.order_by(LedgerModel.created_at.desc()).all()
+    return [
+        {
+            "entry_id": e.entry_id,
+            "wallet_id": e.wallet_id,
+            "amount_sats": e.amount_sats,
+            "merchant_agent_id": e.merchant_agent_id,
+            "status": e.status,
+            "created_at": e.created_at.isoformat(),
+        }
+        for e in entries
+    ]
+
+
+@app.get("/dashboard", response_class=HTMLResponse)
+def dashboard(db: Session = Depends(get_db)) -> str:
+    wallets = db.query(WalletModel).all()
+    entries = db.query(LedgerModel).order_by(LedgerModel.created_at.desc()).limit(20).all()
+
+    total_wallets = len(wallets)
+    total_balance = sum(w.balance_sats for w in wallets)
+    total_payments = db.query(LedgerModel).count()
+
+    wallet_rows = "".join(
+        f"<tr><td>{w.wallet_id}</td><td>{w.owner_id}</td><td>{w.balance_sats:,}</td></tr>"
+        for w in wallets
+    )
+    ledger_rows = "".join(
+        f"<tr><td>{e.entry_id}</td><td>{e.wallet_id}</td>"
+        f"<td>{e.amount_sats:,}</td><td>{e.merchant_agent_id}</td>"
+        f"<td>{e.created_at.strftime('%Y-%m-%d %H:%M:%S')}</td></tr>"
+        for e in entries
+    )
+
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>M2M Payments Dashboard</title>
+  <style>
+    *{{box-sizing:border-box;margin:0;padding:0}}
+    body{{font-family:system-ui,sans-serif;background:#0f172a;color:#e2e8f0;min-height:100vh}}
+    header{{background:#1e293b;border-bottom:1px solid #334155;padding:1.25rem 2rem;display:flex;align-items:center;gap:.75rem}}
+    header svg{{color:#f59e0b}}
+    header h1{{font-size:1.25rem;font-weight:700;letter-spacing:-.5px}}
+    header span{{font-size:.75rem;color:#64748b;margin-left:.5rem}}
+    main{{padding:2rem;max-width:1200px;margin:0 auto}}
+    .stats{{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:1rem;margin-bottom:2rem}}
+    .stat{{background:#1e293b;border:1px solid #334155;border-radius:.75rem;padding:1.25rem}}
+    .stat-label{{font-size:.75rem;color:#94a3b8;text-transform:uppercase;letter-spacing:.05em;margin-bottom:.5rem}}
+    .stat-value{{font-size:1.75rem;font-weight:700;color:#f8fafc}}
+    .stat-sub{{font-size:.75rem;color:#64748b;margin-top:.25rem}}
+    section{{background:#1e293b;border:1px solid #334155;border-radius:.75rem;margin-bottom:1.5rem;overflow:hidden}}
+    section h2{{padding:1rem 1.25rem;font-size:.875rem;font-weight:600;color:#94a3b8;text-transform:uppercase;letter-spacing:.05em;border-bottom:1px solid #334155}}
+    table{{width:100%;border-collapse:collapse;font-size:.875rem}}
+    th{{padding:.75rem 1rem;text-align:left;color:#64748b;font-weight:500;font-size:.75rem;text-transform:uppercase;letter-spacing:.05em;border-bottom:1px solid #1e293b;background:#0f172a}}
+    td{{padding:.75rem 1rem;border-bottom:1px solid #0f172a;color:#cbd5e1;font-family:monospace;font-size:.8rem}}
+    tr:last-child td{{border-bottom:none}}
+    tr:hover td{{background:#334155}}
+    .badge{{display:inline-block;padding:.2em .6em;border-radius:9999px;font-size:.7rem;font-weight:600;background:#166534;color:#86efac}}
+    .empty{{padding:2rem;text-align:center;color:#475569}}
+    footer{{text-align:center;color:#475569;font-size:.75rem;padding:2rem}}
+  </style>
+</head>
+<body>
+<header>
+  <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+    <path d="M13 10V3L4 14h7v7l9-11h-7z"/>
+  </svg>
+  <h1>M2M Payments<span>MVP Dashboard</span></h1>
+</header>
+<main>
+  <div class="stats">
+    <div class="stat">
+      <div class="stat-label">Wallets</div>
+      <div class="stat-value">{total_wallets}</div>
+      <div class="stat-sub">active agents</div>
+    </div>
+    <div class="stat">
+      <div class="stat-label">Total Balance</div>
+      <div class="stat-value">{total_balance:,}</div>
+      <div class="stat-sub">satoshis on platform</div>
+    </div>
+    <div class="stat">
+      <div class="stat-label">Payments</div>
+      <div class="stat-value">{total_payments}</div>
+      <div class="stat-sub">settled invoices</div>
+    </div>
+  </div>
+
+  <section>
+    <h2>Wallets</h2>
+    {"<table><thead><tr><th>Wallet ID</th><th>Owner</th><th>Balance (sats)</th></tr></thead><tbody>" + wallet_rows + "</tbody></table>" if wallets else '<p class="empty">No wallets yet.</p>'}
+  </section>
+
+  <section>
+    <h2>Recent Payments (last 20)</h2>
+    {"<table><thead><tr><th>Payment ID</th><th>Wallet</th><th>Amount (sats)</th><th>Merchant</th><th>Time (UTC)</th></tr></thead><tbody>" + ledger_rows + "</tbody></table>" if entries else '<p class="empty">No payments yet.</p>'}
+  </section>
+</main>
+<footer>M2M Payments Platform &mdash; refreshed on load &mdash; <a href="/docs" style="color:#3b82f6">API docs</a></footer>
+</body>
+</html>"""
+
+
+def _spent_today(db: Session, wallet_id: str) -> int:
+    today_start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    entries = (
+        db.query(LedgerModel)
+        .filter(LedgerModel.wallet_id == wallet_id, LedgerModel.created_at >= today_start)
+        .all()
+    )
+    return sum(e.amount_sats for e in entries)
 
 
 def _request_fingerprint(req: PayInvoiceRequest) -> str:
     return f"{req.invoice}|{req.amount_sats}|{req.merchant_agent_id}"
 
 
-def _cleanup_idempotency_records() -> None:
-    now = datetime.now(timezone.utc)
-    to_delete = [
-        key
-        for key, record in idempotency_records.items()
-        if (now - record.created_at).total_seconds() > IDEMPOTENCY_TTL_SECONDS
-    ]
-    for key in to_delete:
-        del idempotency_records[key]
+def _cleanup_idempotency_records(db: Session) -> None:
+    cutoff = datetime.now(timezone.utc) - timedelta(seconds=IDEMPOTENCY_TTL_SECONDS)
+    db.query(IdempotencyModel).filter(IdempotencyModel.created_at < cutoff).delete()
+    db.commit()
 
 
 def _enforce_rate_limit(api_key: str) -> None:
@@ -283,5 +453,3 @@ def _enforce_rate_limit(api_key: str) -> None:
     if len(window) >= RATE_LIMIT_PER_MINUTE:
         raise HTTPException(status_code=429, detail="rate limit exceeded")
     window.append(now)
-
-
