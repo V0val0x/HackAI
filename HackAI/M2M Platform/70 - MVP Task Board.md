@@ -1,5 +1,8 @@
 # MVP Task Board
 
+## ⚠️ ДЕДЛАЙН: 2026-04-26 09:00 Vienna (UTC+2)
+**Claude Code = ведущий агент.** `make up` должен работать на любом устройстве без ошибок.
+
 ## Status Update Standard
 - Формат записи: `- [ ] <задача> — owner: <agent>, scope: <dir/feature>, verify: <command/result>`
 - При старте задачи переносить пункт в **In Progress**.

@@ -1,0 +1,57 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --signal-divider: #1e293b;
+  --signal-ink: #e2e8f0;
+  --signal-paper: #020617;
+  --signal-accent: #f59e0b;
+  --signal-muted: #94a3b8;
+  --signal-grid: rgba(148, 163, 184, 0.08);
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+  background: var(--signal-paper);
+  color: var(--signal-ink);
+}
+
+.signal-print-shell {
+  background-image:
+    linear-gradient(to right, transparent 0, transparent 79%, var(--signal-grid) 79%, var(--signal-grid) 80%, transparent 80%, transparent 100%),
+    radial-gradient(circle at 10% 0%, rgba(245, 158, 11, 0.12), transparent 40%);
+}
+
+.signal-print-masthead {
+  position: relative;
+}
+
+.signal-print-masthead::after {
+  content: "LIVE SIGNAL";
+  position: absolute;
+  right: 1.5rem;
+  top: 0.35rem;
+  font-size: 10px;
+  letter-spacing: 0.24em;
+  color: var(--signal-muted);
+}
+
+.signal-brand {
+  font-family: "Roboto Slab", Georgia, serif;
+  letter-spacing: 0.02em;
+}
+
+.signal-nav-link {
+  border: 1px solid transparent;
+}
+
+.signal-nav-link:hover {
+  border-color: var(--signal-divider);
+}
+
+.signal-nav-active {
+  border: 1px solid var(--signal-accent);
+}
