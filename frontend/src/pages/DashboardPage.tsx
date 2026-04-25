@@ -3,6 +3,8 @@ import { getDashboardSnapshot } from "../api/client";
 import { StatCard } from "../components/StatCard";
 
 export function DashboardPage() {
+  const [lightningMode, setLightningMode] = useState<string>("stub");
+  const isLiveMode = lightningMode === "lnbits";
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [walletCount, setWalletCount] = useState(0);
@@ -13,7 +15,11 @@ export function DashboardPage() {
   const load = async () => {
     try {
       setError(null);
-      const snapshot = await getDashboardSnapshot();
+      const [snapshot, healthRes] = await Promise.all([
+        getDashboardSnapshot(),
+        fetch("/health").then(r => r.json()).catch(() => ({})),
+      ]);
+      if (healthRes.lightning_backend) setLightningMode(healthRes.lightning_backend);
       setWalletCount(snapshot.wallets.length);
       setTotalBalance(snapshot.wallets.reduce((sum, wallet) => sum + wallet.balance_sats, 0));
       setTotalPayments(snapshot.totalPayments);
@@ -43,6 +49,12 @@ export function DashboardPage() {
           <h1 className="signal-section-title text-2xl font-semibold">Dashboard</h1>
           <p className="signal-muted mt-1 text-sm">Auto-refresh every 5 seconds. Last update: {lastUpdatedText}</p>
         </div>
+        <div className="mr-3 rounded-xl border border-[var(--signal-border)] bg-[var(--signal-surface-strong)] px-3 py-2 text-xs">
+          <span className="signal-muted">Lightning mode: </span>
+          <span className={isLiveMode ? "text-emerald-500 font-semibold" : "text-amber-500 font-semibold"}>
+            {isLiveMode ? "lnbits (real payments)" : "stub (simulation)"}
+          </span>
+        </div>
         <button
           onClick={() => void load()}
           className="signal-btn-secondary px-4 py-2 text-sm font-medium"
@@ -52,6 +64,19 @@ export function DashboardPage() {
       </div>
 
       {error ? <p className="signal-alert-error rounded-md p-3 text-sm">{error}</p> : null}
+
+      <div className="signal-panel rounded-xl p-4 text-sm">
+        <p className="font-semibold">Production Safety</p>
+        {isLiveMode ? (
+          <p className="mt-1 text-amber-600">
+            Real-money mode is active. Double-check wallet IDs, limits, and invoice amount before confirming actions.
+          </p>
+        ) : (
+          <p className="signal-muted mt-1">
+            Simulation mode is active. Payments are emulated and no real sats are transferred.
+          </p>
+        )}
+      </div>
 
       <div className="grid gap-4 md:grid-cols-3">
         <StatCard label="Wallets" value={loading ? "..." : walletCount} subLabel="active wallets" />

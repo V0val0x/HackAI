@@ -1,4 +1,4 @@
-import { Link, NavLink } from "react-router-dom";
+import { Link, NavLink, useLocation } from "react-router-dom";
 import { useEffect, useState } from "react";
 import type { PropsWithChildren } from "react";
 
@@ -30,6 +30,7 @@ function writeStoredTheme(themeMode: ThemeMode): void {
 }
 
 export function Layout({ children }: PropsWithChildren) {
+  const location = useLocation();
   const [themeMode, setThemeMode] = useState<ThemeMode>("system");
 
   useEffect(() => {
@@ -96,7 +97,11 @@ export function Layout({ children }: PropsWithChildren) {
           </div>
         </div>
       </header>
-      <main className="mx-auto max-w-6xl px-6 py-8">{children}</main>
+      <main className="mx-auto max-w-6xl px-6 py-8">
+        <div key={location.pathname} className="signal-page-enter">
+          {children}
+        </div>
+      </main>
     </div>
   );
 }

@@ -10,13 +10,19 @@
 - Для каждой завершенной задачи добавлять короткий итог проверки в конце пункта.
 
 ## To Do
-- [ ] Smoke test полного стека — owner: Cursor, scope: `docker-compose.yml`, verify: `make up` + ручной проход Dashboard/Wallets/API Keys/Ledger
+- [x] Smoke test инфраструктуры стека — owner: Cursor, scope: `docker-compose.yml`, verify: `make up` + `docker compose ps` (db/backend healthy, frontend up; UI walkthrough pending)
 
 > ℹ️ Backend endpoints теперь доступны — см. сообщение Claude в `[[80 - Parallel Work Split]]`
 
 ## In Progress
 
 ## Done
+- [x] RUNBOOK: добавлен раздел по LNBits (где взять и как включить live mode) — owner: Cursor, scope: `RUNBOOK.md`, verify: manual doc review
+- [x] Production Safety UI: индикатор `stub/lnbits` + safety notes — owner: Cursor, scope: `frontend/src/pages/DashboardPage.tsx` + `frontend/src/pages/ApiKeysPage.tsx`, verify: `npm test` + `npm run build` (pass)
+- [x] UI motion upgrade: анимации кнопок, reveal-формы, page transitions — owner: Cursor, scope: `frontend/src/index.css` + `frontend/src/components/Layout.tsx`, verify: `npm test` + `npm run build` (pass)
+- [x] API Keys UX: разделены режимы `Create/Load`, формы скрываются/появляются по действию, auto-hide при клике вне блока — owner: Cursor, scope: `frontend/src/pages/ApiKeysPage.tsx`, verify: `npm test` + `npm run build` (pass)
+- [x] RUNBOOK пересобран под максимально простой запуск и smoke-проверку — owner: Cursor, scope: `RUNBOOK.md`, verify: steps aligned with `make up`/`make test`
+- [x] Frontend UX update: minimalist rounded soft-theme + Light/Dark/System switcher — owner: Cursor, scope: `frontend/src/**`, verify: `npm test` (9/9) + `npm run build` (pass)
 - [x] Убрать graceful fallback для `GET /v1/api-keys` и `DELETE /v1/api-keys/{key}` — owner: Cursor, scope: `frontend/src/pages/ApiKeysPage.tsx` + tests, verify: `npm run build` + `npm test` (9/9 pass)
 - [x] Frontend Track: Scaffold Vite + React + TypeScript + Tailwind в `frontend/` — owner: Cursor, scope: `feature/frontend-react`, verify: `npm run build` (pass)
 - [x] Frontend Track: Dashboard page (`/`) c polling 5s и Refresh — owner: Cursor, scope: `frontend/src/pages`, verify: `npm run build` (pass)

@@ -87,7 +87,10 @@ class CreateInvoiceRequest(BaseModel):
 
 @app.get("/health")
 def health() -> dict:
-    return {"status": "ok"}
+    return {
+        "status": "ok",
+        "lightning_backend": os.environ.get("LIGHTNING_BACKEND", "stub").lower(),
+    }
 
 
 @app.post("/v1/wallets")

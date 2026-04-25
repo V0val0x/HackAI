@@ -134,6 +134,16 @@ body {
   background: var(--signal-accent);
   color: #1c1407;
   font-weight: 600;
+  transition: transform 160ms ease, filter 160ms ease, box-shadow 180ms ease;
+}
+
+.signal-btn-primary:hover {
+  filter: brightness(1.02);
+  box-shadow: 0 6px 18px rgba(216, 139, 46, 0.32);
+}
+
+.signal-btn-primary:active {
+  transform: translateY(1px) scale(0.985);
 }
 
 .signal-btn-secondary {
@@ -141,6 +151,15 @@ body {
   border: 1px solid var(--signal-border);
   background: var(--signal-surface-strong);
   color: var(--signal-text);
+  transition: transform 160ms ease, background 160ms ease, border-color 160ms ease;
+}
+
+.signal-btn-secondary:hover {
+  border-color: color-mix(in oklab, var(--signal-border), var(--signal-text) 12%);
+}
+
+.signal-btn-secondary:active {
+  transform: translateY(1px) scale(0.985);
 }
 
 .signal-alert-error {
@@ -163,4 +182,37 @@ body {
 .signal-theme-switcher .signal-nav-active {
   min-width: 56px;
   text-align: center;
+}
+
+.signal-page-enter {
+  animation: signalPageEnter 280ms ease both;
+}
+
+@keyframes signalPageEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.signal-reveal {
+  overflow: hidden;
+  animation: signalReveal 260ms ease both;
+}
+
+@keyframes signalReveal {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+    max-height: 0;
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    max-height: 360px;
+  }
 }

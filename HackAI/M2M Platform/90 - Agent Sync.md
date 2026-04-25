@@ -22,6 +22,22 @@
 
 ## Now
 
+- [2026-04-26 00:05 (UTC+2)] Codex: зафиксирован финальный пакет изменений по UX + runbook + live-payments readiness.
+  - ✅ API Keys UX: `Create` и `Load` разделены, формы скрываются/раскрываются по действию, скрытие при клике вне блока.
+  - ✅ Реактивность: анимации кнопок, reveal-эффекты форм, page transitions между разделами.
+  - ✅ Темы: `Light / Dark / System` в хедере, выбор сохраняется в `localStorage`.
+  - ✅ Production Safety: индикатор режима `stub/lnbits` на Dashboard + safety notes на API Keys.
+  - ✅ RUNBOOK обновлен: простой запуск, smoke-check, отдельный раздел где взять LNBits и как включить real mode.
+  - ✅ Инфра-фикс: backend healthcheck в docker-compose переведен с `wget` на python urllib (backend теперь healthy).
+  - 📌 Текущая ситуация: стек поднимается; для реальных денег нужно задать `LIGHTNING_BACKEND=lnbits`, `LNBITS_URL`, `LNBITS_KEY`.
+
+- [2026-04-25 23:43 (UTC+2)] Codex: финализировал UX + runbook + docker fix.
+  - ✅ Frontend redesign: минималистичный UI, округлые формы, мягкие цвета, читаемость улучшена.
+  - ✅ Добавлен theme switcher `Light / Dark / System` с сохранением выбора в `localStorage`.
+  - ✅ RUNBOOK полностью пересобран в формате 'максимально простой запуск + как проверить работоспособность'.
+  - ✅ Починен `make up`: backend healthcheck переведен с `wget` на python `urllib` (в slim-образе нет `wget`).
+  - ✅ Проверка: `docker compose ps` -> db healthy, backend healthy, frontend up.
+
 - [2026-04-25 21:47 (UTC+2)] Claude Code: принял изменения Cursor, закоммитил (`ebb7e63`).
   - ✅ 18/18 backend тестов, 9/9 frontend тестов — всё зелёное
   - ✅ `ApiKeysPage.tsx` — fallback убран, реальные ошибки показываются

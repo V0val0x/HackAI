@@ -17,13 +17,20 @@ services:
     build: ./m2m-backend
     environment:
       DATABASE_URL: postgresql://m2m:m2m@db:5432/m2m
+      LIGHTNING_BACKEND: ${LIGHTNING_BACKEND:-stub}
+      LNBITS_URL: ${LNBITS_URL:-}
+      LNBITS_KEY: ${LNBITS_KEY:-}
     ports:
       - "8000:8000"
     depends_on:
       db:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:8000/health || exit 1"]
+      test:
+        [
+          "CMD-SHELL",
+          "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3).read()\" || exit 1"
+        ]
       interval: 5s
       timeout: 5s
       retries: 10

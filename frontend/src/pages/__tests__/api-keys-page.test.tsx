@@ -10,9 +10,11 @@ vi.mock("../../api/client", () => ({
 }));
 
 describe("ApiKeysPage", () => {
-  test("disables Load until wallet_id is provided", () => {
+  test("hides forms until action button is pressed", () => {
     render(<ApiKeysPage />);
-    expect(screen.getByRole("button", { name: /load/i })).toBeDisabled();
+    expect(screen.queryByPlaceholderText("wallet_id")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /create api key/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /load keys/i })).toBeInTheDocument();
   });
 
   test("shows backend error when list endpoint fails", async () => {
@@ -28,6 +30,7 @@ describe("ApiKeysPage", () => {
 
     render(<ApiKeysPage />);
 
+    fireEvent.click(screen.getByRole("button", { name: /create api key/i }));
     fireEvent.change(screen.getByPlaceholderText("wallet_id"), { target: { value: "wal_1" } });
     fireEvent.change(screen.getByPlaceholderText("tx_limit_sats"), { target: { value: "200" } });
     fireEvent.change(screen.getByPlaceholderText("daily_limit_sats"), { target: { value: "1000" } });
