@@ -6,38 +6,39 @@ from app.lightning.base import LightningAdapter, PaymentResult
 
 
 class LexeAdapter(LightningAdapter):
-    """Lightning adapter backed by Lexe cloud wallet (lexe.tech).
+    """Lightning adapter backed by Lexe cloud wallet (lexe.tech, free).
 
     Required environment variables:
-        LEXE_CLIENT_CREDENTIALS – exported credentials string from `lexe_setup.py`
+        LEXE_SEED   – BIP-39 mnemonic (12/24 words) from scripts/lexe_setup.py
 
     Optional:
         LEXE_NETWORK – "mainnet" (default) or "testnet3"
 
-    Run scripts/lexe_setup.py once to create a wallet and get credentials.
+    Run scripts/lexe_setup.py once to create a wallet and fund it.
     """
 
     def __init__(self) -> None:
-        from lexe_sdk import ClientCredentials, LexeWallet, WalletConfig  # type: ignore[import]
+        from lexe import Credentials, LexeWallet, RootSeed, WalletConfig  # type: ignore[import]
 
-        creds_str = os.environ["LEXE_CLIENT_CREDENTIALS"]
+        mnemonic = os.environ["LEXE_SEED"]
         network = os.environ.get("LEXE_NETWORK", "mainnet")
 
-        creds = ClientCredentials.from_string(creds_str)
+        seed = RootSeed.from_mnemonic(mnemonic)
+        creds = Credentials.from_root_seed(seed)
         config = WalletConfig.testnet3() if network == "testnet3" else WalletConfig.mainnet()
 
-        self._wallet = LexeWallet(creds, config)
-        self._wallet.start()
+        self._wallet = LexeWallet.load_or_fresh(config, creds)
+        self._wallet.provision(creds)
 
     def pay_invoice(self, bolt11: str, amount_sats: int) -> PaymentResult:
-        from lexe_sdk import PaymentStatus  # type: ignore[import]
+        from lexe import PaymentStatus  # type: ignore[import]
 
         resp = self._wallet.pay_invoice(invoice=bolt11)
         payment = self._wallet.wait_for_payment(resp.index, timeout_secs=60)
 
         if payment.status == PaymentStatus.FAILED:
-            raise RuntimeError(f"Lexe payment failed: {payment}")
+            raise RuntimeError(f"Lexe payment failed: {payment.status_msg}")
 
-        preimage: str = getattr(payment, "preimage", "") or ""
-        payment_hash: str = getattr(payment, "payment_hash", "") or ""
+        preimage: str = payment.preimage or ""
+        payment_hash: str = payment.hash or ""
         return PaymentResult(preimage=preimage, payment_hash=payment_hash)

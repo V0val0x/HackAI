@@ -21,7 +21,7 @@ services:
       LNBITS_URL: ${LNBITS_URL:-}
       LNBITS_KEY: ${LNBITS_KEY:-}
       ALBY_TOKEN: ${ALBY_TOKEN:-}
-      LEXE_CLIENT_CREDENTIALS: ${LEXE_CLIENT_CREDENTIALS:-}
+      LEXE_SEED: ${LEXE_SEED:-}
       LEXE_NETWORK: ${LEXE_NETWORK:-mainnet}
     ports:
       - "8000:8000"
