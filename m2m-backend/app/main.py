@@ -10,7 +10,8 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Deque, Dict
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -20,6 +21,7 @@ from app.lightning.base import LightningAdapter
 from app.lightning.stub import StubAdapter
 from app.models import ApiKey as ApiKeyModel
 from app.models import IdempotencyRecord as IdempotencyModel
+from app.models import Invoice as InvoiceModel
 from app.models import LedgerEntry as LedgerModel
 from app.models import Wallet as WalletModel
 
@@ -37,6 +39,13 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="M2M Payments MVP", version="0.1.0", lifespan=lifespan)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173", "http://localhost:80", "http://localhost"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 def _build_lightning_adapter() -> LightningAdapter:
@@ -68,6 +77,12 @@ class PayInvoiceRequest(BaseModel):
     invoice: str = Field(min_length=4)
     amount_sats: int = Field(gt=0)
     merchant_agent_id: str = Field(min_length=1)
+
+
+class CreateInvoiceRequest(BaseModel):
+    amount_sats: int = Field(gt=0)
+    description: str = Field(default="", max_length=256)
+    expires_in_seconds: int = Field(default=3600, gt=0, le=86400)
 
 
 @app.get("/health")
@@ -190,6 +205,13 @@ def pay_invoice(
         )
         db.add(entry)
 
+        # mark platform invoice as paid if bolt11 matches
+        matched_invoice = (
+            db.query(InvoiceModel).filter(InvoiceModel.bolt11 == req.invoice).first()
+        )
+        if matched_invoice and matched_invoice.status == "pending":
+            matched_invoice.status = "paid"
+
         response = {
             "payment_id": entry.entry_id,
             "status": entry.status,
@@ -210,9 +232,94 @@ def pay_invoice(
     return response
 
 
+@app.get("/v1/api-keys")
+def list_api_keys(wallet_id: str = Query(...), db: Session = Depends(get_db)) -> list:
+    keys = db.query(ApiKeyModel).filter(ApiKeyModel.wallet_id == wallet_id).all()
+    return [
+        {
+            "api_key": k.key,
+            "wallet_id": k.wallet_id,
+            "tx_limit_sats": k.tx_limit_sats,
+            "daily_limit_sats": k.daily_limit_sats,
+            "active": k.active,
+        }
+        for k in keys
+    ]
+
+
+@app.delete("/v1/api-keys/{key}")
+def revoke_api_key(key: str, db: Session = Depends(get_db)) -> dict:
+    api_key = db.get(ApiKeyModel, key)
+    if not api_key:
+        raise HTTPException(status_code=404, detail="api key not found")
+    api_key.active = False
+    db.commit()
+    return {"revoked": True}
+
+
+@app.post("/v1/invoices", status_code=201)
+def create_invoice(
+    req: CreateInvoiceRequest,
+    x_api_key: str = Header(default="", alias="X-API-Key"),
+    db: Session = Depends(get_db),
+) -> dict:
+    key = db.get(ApiKeyModel, x_api_key)
+    if not key or not key.active:
+        raise HTTPException(status_code=401, detail="invalid api key")
+
+    invoice_id = f"inv_{uuid.uuid4().hex[:12]}"
+    bolt11 = f"lnbc{req.amount_sats}u1stub_{secrets.token_hex(16)}"
+    expires_at = datetime.now(timezone.utc) + timedelta(seconds=req.expires_in_seconds)
+
+    inv = InvoiceModel(
+        invoice_id=invoice_id,
+        wallet_id=key.wallet_id,
+        bolt11=bolt11,
+        amount_sats=req.amount_sats,
+        description=req.description,
+        status="pending",
+        expires_at=expires_at,
+        created_at=datetime.now(timezone.utc),
+    )
+    db.add(inv)
+    db.commit()
+
+    return {
+        "invoice_id": invoice_id,
+        "bolt11": bolt11,
+        "amount_sats": req.amount_sats,
+        "description": req.description,
+        "status": "pending",
+        "expires_at": expires_at.isoformat(),
+    }
+
+
+@app.get("/v1/invoices/{invoice_id}")
+def get_invoice(invoice_id: str, db: Session = Depends(get_db)) -> dict:
+    inv = db.get(InvoiceModel, invoice_id)
+    if not inv:
+        raise HTTPException(status_code=404, detail="invoice not found")
+    return {
+        "invoice_id": inv.invoice_id,
+        "wallet_id": inv.wallet_id,
+        "bolt11": inv.bolt11,
+        "amount_sats": inv.amount_sats,
+        "description": inv.description,
+        "status": inv.status,
+        "expires_at": inv.expires_at.isoformat(),
+        "created_at": inv.created_at.isoformat(),
+    }
+
+
 @app.get("/v1/ledger")
-def get_ledger(db: Session = Depends(get_db)) -> list:
-    entries = db.query(LedgerModel).order_by(LedgerModel.created_at.desc()).all()
+def get_ledger(
+    wallet_id: str | None = Query(default=None),
+    db: Session = Depends(get_db),
+) -> list:
+    q = db.query(LedgerModel)
+    if wallet_id:
+        q = q.filter(LedgerModel.wallet_id == wallet_id)
+    entries = q.order_by(LedgerModel.created_at.desc()).all()
     return [
         {
             "entry_id": e.entry_id,

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, Column, DateTime, Integer, String
+from sqlalchemy import Boolean, Column, DateTime, Integer, String, UniqueConstraint
 
 from app.database import Base
 
@@ -46,3 +46,16 @@ class IdempotencyRecord(Base):
     payload_fingerprint = Column(String, nullable=False)
     response_json = Column(String, nullable=False)
     created_at = Column(DateTime, nullable=False)
+
+
+class Invoice(Base):
+    __tablename__ = "invoices"
+
+    invoice_id = Column(String, primary_key=True)
+    wallet_id = Column(String, nullable=False, index=True)
+    bolt11 = Column(String, nullable=False, unique=True)
+    amount_sats = Column(Integer, nullable=False)
+    description = Column(String, nullable=False, default="")
+    status = Column(String, nullable=False, default="pending")  # pending | paid | expired
+    expires_at = Column(DateTime, nullable=False)
+    created_at = Column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
