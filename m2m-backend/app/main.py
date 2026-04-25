@@ -56,6 +56,9 @@ def _build_lightning_adapter() -> LightningAdapter:
     if backend == "alby":
         from app.lightning.alby import AlbyAdapter  # noqa: PLC0415
         return AlbyAdapter()
+    if backend == "lexe":
+        from app.lightning.lexe import LexeAdapter  # noqa: PLC0415
+        return LexeAdapter()
     return StubAdapter()
 
 
