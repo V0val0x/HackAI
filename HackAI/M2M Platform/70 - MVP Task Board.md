@@ -1,10 +1,22 @@
 # MVP Task Board
 
+## Status Update Standard
+- Формат записи: `- [ ] <задача> — owner: <agent>, scope: <dir/feature>, verify: <command/result>`
+- При старте задачи переносить пункт в **In Progress**.
+- После проверки (`build/test/run`) переносить пункт в **Done** и менять `[ ]` на `[x]`.
+- Для каждой завершенной задачи добавлять короткий итог проверки в конце пункта.
+
 ## To Do
+- [ ] Frontend Track: Smoke test через `docker compose up` (full stack) — owner: Cursor, scope: `docker-compose.yml`, verify: `docker compose up`
 
 ## In Progress
 
 ## Done
+- [x] Frontend Track: Scaffold Vite + React + TypeScript + Tailwind в `frontend/` — owner: Cursor, scope: `feature/frontend-react`, verify: `npm run build` (pass)
+- [x] Frontend Track: Dashboard page (`/`) c polling 5s и Refresh — owner: Cursor, scope: `frontend/src/pages`, verify: `npm run build` (pass)
+- [x] Frontend Track: Wallets, API Keys, Ledger pages + API wrappers — owner: Cursor, scope: `frontend/src`, verify: `npm run build` (pass, graceful fallback для backend TODO endpoints)
+- [x] Frontend Track: Docker integration для `db/backend/frontend` — owner: Cursor, scope: `docker-compose.yml`, verify: compose file added; local `docker` binary not available in current environment
+- [x] Obsidian-first workflow внедрен в MOC/Task Board/Parallel Work Split — owner: Cursor, scope: `HackAI/M2M Platform/*.md`, verify: notes updated
 - [x] Структура Obsidian-проектирования
 - [x] Контракты API v0
 - [x] План выполнения на 24 часа
