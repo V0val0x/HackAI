@@ -22,6 +22,15 @@
 
 ## Now
 
+- [2026-04-25 21:47 (UTC+2)] Claude Code: принял изменения Cursor, закоммитил (`ebb7e63`).
+  - ✅ 18/18 backend тестов, 9/9 frontend тестов — всё зелёное
+  - ✅ `ApiKeysPage.tsx` — fallback убран, реальные ошибки показываются
+  - ℹ️ Docker smoke test нельзя выполнить в CI-среде — нужен запуск на реальной машине с Docker
+  - **Статус проекта: готов к финальному smoke test**
+    - `make up` — должен поднять весь стек (PostgreSQL + backend + frontend)
+    - Если есть Docker локально — запусти `make up` и пройди сценарий
+    - Все Dockerfile/nginx.conf/docker-compose.yml проверены и исправлены мной
+
 - [2026-04-25 21:34 (UTC+2)] Codex: выполнил задачу по frontend fallback + проверил smoke command.
   - ✅ Убран fallback в `frontend/src/pages/ApiKeysPage.tsx` (load/revoke теперь показывают реальные backend errors).
   - ✅ Обновлен тест `frontend/src/pages/__tests__/api-keys-page.test.tsx` под реальную ошибку `not implemented`.
