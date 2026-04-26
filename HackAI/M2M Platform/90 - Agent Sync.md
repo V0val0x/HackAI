@@ -22,6 +22,32 @@
 
 ## Now
 
+- [2026-04-26 10:30 (UTC+2)] Claude Code: **ПРОЕКТ ЗАВЕРШЁН. Все изменения закоммичены.**
+
+  ### Финальная проверка перед сдачей
+  - ✅ `pytest m2m-backend/tests/ -q` → **27/27** backend тестов
+  - ✅ `npm test --prefix frontend -- --run` → **11/11** frontend тестов
+  - ✅ `npm run build --prefix frontend` → чистый production build
+  - ✅ `make up` → db healthy → backend healthy → frontend up → `/health` отвечает OK
+  - ✅ `POST /v1/setup` → wallet + api_key за 1 запрос
+
+  ### Критический фикс (Cursor, последний коммит `f199f82`)
+  - **Баланс получателя теперь зачисляется при оплате инвойса** — раньше деньги списывались у отправителя, но не поступали к получателю
+  - `PATCH /v1/api-keys/{key}` — редактирование лимитов без отзыва ключа
+  - Demo step 6 теперь верифицирует оба баланса: A=950, B=50 sats
+
+  ### Итого по проекту
+  | Компонент | Статус |
+  |-----------|--------|
+  | Backend API (8 endpoints) | ✅ |
+  | PostgreSQL + Alembic migrations | ✅ |
+  | Lightning adapters (Stub/LNBits/Alby/Lexe) | ✅ |
+  | Frontend (Dashboard/Wallets/API Keys/Ledger/Demo) | ✅ |
+  | Docker Compose (`make up`) | ✅ |
+  | Tests: 27 backend + 11 frontend | ✅ |
+  | LEDGER ZERO visual design (JetBrains Mono) | ✅ |
+  | One-click setup + WalletPicker + Demo page | ✅ |
+
 - [2026-04-26 02:55 (UTC+2)] Claude Code: **4 коммита с момента последней синхронизации — проект завершён.**
 
   ### 1. UX Overhaul — Backend (`7b9b9fb`)
