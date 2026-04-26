@@ -59,8 +59,8 @@ function QuickSetupBanner({ onSetup }: { onSetup: (result: SetupResponse) => voi
 
 export function DashboardPage() {
   const { setActiveWalletId, setActiveApiKey } = useWalletContext();
-  const lightningMode = (import.meta.env.VITE_LIGHTNING_BACKEND ?? "stub").toString().toLowerCase();
-  const isLiveMode = lightningMode === "lnbits";
+  const [lightningMode, setLightningMode] = useState("stub");
+  const isLiveMode = lightningMode !== "stub";
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [walletCount, setWalletCount] = useState(0);
@@ -71,10 +71,15 @@ export function DashboardPage() {
   const load = async () => {
     try {
       setError(null);
-      const [wallets, ledger] = await Promise.all([listWallets(), getLedger()]);
+      const [wallets, ledger, health] = await Promise.all([
+        listWallets(),
+        getLedger(),
+        fetch("/health").then((r) => r.json()).catch(() => ({ lightning_backend: "stub" })),
+      ]);
       setWalletCount(wallets.length);
       setTotalBalance(wallets.reduce((sum, wallet) => sum + wallet.balance_sats, 0));
       setTotalPayments(ledger.length);
+      setLightningMode((health as any).lightning_backend ?? "stub");
       setLastUpdated(new Date());
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unknown error");

@@ -153,26 +153,25 @@ export function ApiKeysPage() {
         ) : null}
 
         {mode === "load" ? (
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              void load(walletId.trim());
-            }}
-            className="signal-reveal mt-4 flex flex-wrap items-center gap-2"
-          >
+          <div className="signal-reveal mt-4">
             <WalletPicker
               value={walletId}
-              onChange={setWalletId}
+              onChange={(id) => {
+                setWalletId(id);
+                if (id) void load(id);
+              }}
               className="signal-input min-w-64 px-3 py-2 text-sm"
             />
-            <button
-              type="submit"
-              disabled={!walletId.trim()}
-              className="signal-btn-secondary px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              Load
-            </button>
-          </form>
+            {walletId && (
+              <button
+                type="button"
+                onClick={() => void load(walletId)}
+                className="signal-btn-secondary ml-2 px-3 py-2 text-sm"
+              >
+                Refresh
+              </button>
+            )}
+          </div>
         ) : null}
       </div>
 

@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { getLedger, type LedgerEntry } from "../api/client";
 import { WalletPicker } from "../components/WalletPicker";
@@ -25,31 +25,32 @@ export function LedgerPage() {
     void load(searchParams.get("wallet_id") ?? undefined);
   }, [searchParams]);
 
-  const submitFilter = (event: FormEvent) => {
-    event.preventDefault();
-    const next = new URLSearchParams(searchParams);
-    if (walletFilter.trim()) {
-      const nextWalletId = walletFilter.trim();
-      next.set("wallet_id", nextWalletId);
-      setActiveWalletId(nextWalletId);
-    } else {
-      next.delete("wallet_id");
-    }
-    setSearchParams(next);
-  };
-
   return (
     <section className="space-y-6">
       <h1 className="signal-section-title text-2xl font-semibold">Ledger</h1>
 
-      <form onSubmit={submitFilter} className="signal-panel flex gap-2 rounded-xl p-4">
+      <div className="signal-panel flex gap-2 rounded-xl p-4">
         <WalletPicker
           value={walletFilter}
-          onChange={setWalletFilter}
+          onChange={(id) => {
+            setWalletFilter(id);
+            const next = new URLSearchParams(searchParams);
+            if (id) { next.set("wallet_id", id); setActiveWalletId(id); }
+            else next.delete("wallet_id");
+            setSearchParams(next);
+          }}
           className="signal-input w-80 px-3 py-2 text-sm"
         />
-        <button className="signal-btn-primary px-4 py-2 text-sm">Apply</button>
-      </form>
+        {walletFilter && (
+          <button
+            type="button"
+            onClick={() => void load(walletFilter)}
+            className="signal-btn-secondary px-3 py-2 text-sm"
+          >
+            Refresh
+          </button>
+        )}
+      </div>
 
       {error ? <p className="signal-alert-error rounded-md p-3 text-sm">{error}</p> : null}
 
