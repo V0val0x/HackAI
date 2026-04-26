@@ -60,6 +60,11 @@ export type PayInvoiceResponse = {
   remaining_balance_sats: number;
 };
 
+export type UpdateApiKeyLimitsInput = {
+  tx_limit_sats?: number;
+  daily_limit_sats?: number;
+};
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
     ...init,
@@ -127,6 +132,13 @@ export async function listApiKeys(walletId: string): Promise<ApiKeyRecord[]> {
 
 export async function revokeApiKey(apiKey: string): Promise<{ revoked: boolean }> {
   return request<{ revoked: boolean }>(`/v1/api-keys/${encodeURIComponent(apiKey)}`, { method: "DELETE" });
+}
+
+export async function updateApiKeyLimits(apiKey: string, input: UpdateApiKeyLimitsInput): Promise<ApiKeyRecord> {
+  return request<ApiKeyRecord>(`/v1/api-keys/${encodeURIComponent(apiKey)}`, {
+    method: "PATCH",
+    body: JSON.stringify(input)
+  });
 }
 
 export async function getLedger(walletId?: string): Promise<LedgerEntry[]> {

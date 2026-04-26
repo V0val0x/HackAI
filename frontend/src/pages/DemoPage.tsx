@@ -15,144 +15,105 @@ const INITIAL_STEPS: Step[] = [
   { label: "Agent B creates invoice for 50 sats", state: "idle" },
   { label: "Agent A pays invoice", state: "idle" },
   { label: "Verify invoice is paid", state: "idle" },
-  { label: "Check Agent A final balance", state: "idle" },
+  { label: "Check final balances (Agent A + Agent B)", state: "idle" }
 ];
 
 function sleep(ms: number) {
   return new Promise((res) => setTimeout(res, ms));
 }
 
-const STEP_ICONS: Record<StepState, string> = {
-  idle: "○",
-  pending: "⏳",
-  done: "✅",
-  error: "❌",
-};
-
 export function DemoPage() {
   const [steps, setSteps] = useState<Step[]>(INITIAL_STEPS);
   const [running, setRunning] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  function patch(i: number, update: Partial<Step>) {
-    setSteps((prev) => prev.map((s, idx) => (idx === i ? { ...s, ...update } : s)));
-  }
-
-  async function runStep<T>(i: number, fn: () => Promise<T>, detail: (r: T) => string): Promise<T> {
-    patch(i, { state: "pending", detail: undefined });
-    try {
-      const result = await fn();
-      await sleep(350);
-      patch(i, { state: "done", detail: detail(result) });
-      return result;
-    } catch (err) {
-      patch(i, { state: "error", detail: err instanceof Error ? err.message : String(err) });
-      throw err;
-    }
+  function setStep(i: number, patch: Partial<Step>) {
+    setSteps((prev) => prev.map((s, idx) => (idx === i ? { ...s, ...patch } : s)));
   }
 
   async function runDemo() {
     setRunning(true);
+    setError(null);
     setSteps(INITIAL_STEPS.map((s) => ({ ...s, state: "idle", detail: undefined })));
 
     const ts = Date.now();
+    let agentA: any;
+    let agentB: any;
+    let invoice: any;
 
     try {
-      const agentA = await runStep(0,
-        () => quickSetup({ owner_id: `Agent-A-${ts}`, fund_sats: 1000 }),
-        (r) => `${r.wallet_id} — 1000 sats`,
-      );
+      setStep(0, { state: "pending" });
+      agentA = await quickSetup({ owner_id: `Agent-A-${ts}`, fund_sats: 1000 });
+      await sleep(250);
+      setStep(0, { state: "done", detail: `${agentA.wallet_id} - 1000 sats` });
 
-      const agentB = await runStep(1,
-        () => quickSetup({ owner_id: `Agent-B-${ts}`, fund_sats: 0 }),
-        (r) => r.wallet_id,
-      );
+      setStep(1, { state: "pending" });
+      agentB = await quickSetup({ owner_id: `Agent-B-${ts}`, fund_sats: 0 });
+      await sleep(250);
+      setStep(1, { state: "done", detail: agentB.wallet_id });
 
-      const invoice = await runStep(2,
-        () => createInvoice({ amount_sats: 50, description: "Demo payment" }, agentB.api_key),
-        (r) => r.invoice_id,
-      );
+      setStep(2, { state: "pending" });
+      invoice = await createInvoice({ amount_sats: 50, description: "Demo payment" }, agentB.api_key);
+      await sleep(250);
+      setStep(2, { state: "done", detail: invoice.invoice_id });
 
-      const payment = await runStep(3,
-        () => payInvoice(
-          { invoice: invoice.bolt11, amount_sats: 50, merchant_agent_id: agentB.owner_id },
-          agentA.api_key,
-          `demo-${ts}`,
-        ),
-        (r) => r.payment_id,
+      setStep(3, { state: "pending" });
+      const payment = await payInvoice(
+        { invoice: invoice.bolt11, amount_sats: 50, merchant_agent_id: agentB.owner_id },
+        agentA.api_key,
+        `demo-${ts}`
       );
-      void payment;
+      await sleep(250);
+      setStep(3, { state: "done", detail: payment.payment_id });
 
-      await runStep(4,
-        () => getInvoice(invoice.invoice_id),
-        (r) => `status: ${r.status}`,
-      );
+      setStep(4, { state: "pending" });
+      const inv = await getInvoice(invoice.invoice_id);
+      await sleep(250);
+      setStep(4, { state: inv.status === "paid" ? "done" : "error", detail: `status: ${inv.status}` });
 
-      await runStep(5,
-        () => getWallet(agentA.wallet_id),
-        (r) => `balance: ${r.balance_sats} sats (was 1000)`,
-      );
-    } catch {
-      // each step already marks itself as error
+      setStep(5, { state: "pending" });
+      const [walletA, walletB] = await Promise.all([getWallet(agentA.wallet_id), getWallet(agentB.wallet_id)]);
+      await sleep(250);
+      const finalOk = walletA.balance_sats === 950 && walletB.balance_sats === 50;
+      setStep(5, {
+        state: finalOk ? "done" : "error",
+        detail: `A=${walletA.balance_sats} sats, B=${walletB.balance_sats} sats`
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Demo failed");
     } finally {
       setRunning(false);
     }
   }
 
-  const allDone = steps.every((s) => s.state === "done");
-  const hasError = steps.some((s) => s.state === "error");
-
   return (
     <section className="mx-auto max-w-2xl space-y-6">
       <div>
         <h1 className="signal-section-title text-2xl font-semibold">Live Demo</h1>
-        <p className="signal-muted mt-1 text-sm">
-          Two agents, one payment — fully automated in under 3 seconds
-        </p>
+        <p className="signal-muted mt-1 text-sm">Automated 6-step agent payment flow</p>
       </div>
 
-      <div className="space-y-2">
+      {error ? <p className="signal-alert-error rounded-md p-3 text-sm">{error}</p> : null}
+
+      <div className="space-y-3">
         {steps.map((step, i) => (
-          <div
-            key={i}
-            className={`flex items-start gap-3 rounded-lg border px-4 py-3 transition-colors ${
-              step.state === "done"
-                ? "border-emerald-700/40 bg-emerald-950/20"
-                : step.state === "error"
-                  ? "border-red-700/40 bg-red-950/20"
-                  : step.state === "pending"
-                    ? "border-amber-700/40 bg-amber-950/10"
-                    : "border-[var(--signal-border)] bg-[var(--signal-surface)]"
-            }`}
-          >
-            <span className="mt-0.5 text-base leading-none">{STEP_ICONS[step.state]}</span>
-            <div className="min-w-0">
+          <div key={i} className="signal-panel flex items-center gap-3 rounded-lg px-4 py-3">
+            <span className="text-lg">
+              {step.state === "idle" && "○"}
+              {step.state === "pending" && "⏳"}
+              {step.state === "done" && "✅"}
+              {step.state === "error" && "❌"}
+            </span>
+            <div>
               <div className="text-sm font-medium">{step.label}</div>
-              {step.detail ? (
-                <div className="signal-muted mt-0.5 truncate font-mono text-xs">{step.detail}</div>
-              ) : null}
+              {step.detail ? <div className="signal-muted mt-0.5 font-mono text-xs">{step.detail}</div> : null}
             </div>
           </div>
         ))}
       </div>
 
-      {allDone && (
-        <p className="rounded-lg border border-emerald-700/40 bg-emerald-950/20 px-4 py-3 text-sm font-medium text-emerald-400">
-          Payment settled — Agent A sent 50 sats to Agent B via Lightning invoice
-        </p>
-      )}
-
-      {hasError && !running && (
-        <p className="signal-muted rounded-lg px-4 py-3 text-xs">
-          One or more steps failed. Check errors above and try again.
-        </p>
-      )}
-
-      <button
-        onClick={runDemo}
-        disabled={running}
-        className="signal-btn-primary w-full px-4 py-3 text-sm font-semibold disabled:opacity-50"
-      >
-        {running ? "Running…" : allDone ? "Run Again" : "Run Demo"}
+      <button onClick={runDemo} disabled={running} className="signal-btn-primary w-full px-4 py-3 text-sm disabled:opacity-50">
+        {running ? "Running..." : "Run Demo"}
       </button>
     </section>
   );

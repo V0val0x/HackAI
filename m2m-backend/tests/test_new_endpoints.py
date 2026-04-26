@@ -170,6 +170,13 @@ def test_pay_invoice_marks_invoice_as_paid() -> None:
     assert status_resp.status_code == 200
     assert status_resp.json()["status"] == "paid"
 
+    buyer_state = client.get(f"/v1/wallets/{buyer_wallet['wallet_id']}")
+    merchant_state = client.get(f"/v1/wallets/{merchant_wallet['wallet_id']}")
+    assert buyer_state.status_code == 200
+    assert merchant_state.status_code == 200
+    assert buyer_state.json()["balance_sats"] == 920
+    assert merchant_state.json()["balance_sats"] == 80
+
 
 def test_get_invoice_not_found_returns_404() -> None:
     resp = client.get("/v1/invoices/inv_nonexistent")
@@ -220,6 +227,53 @@ def test_revoke_api_key_prevents_future_payments() -> None:
 def test_revoke_unknown_key_returns_404() -> None:
     resp = client.delete("/v1/api-keys/sk_m2m_nonexistent")
     assert resp.status_code == 404
+
+
+def test_update_api_key_limits_full_success() -> None:
+    wallet = _make_wallet("owner-update")
+    key = _make_key(wallet["wallet_id"], tx=100, daily=1000)
+
+    resp = client.patch(
+        f"/v1/api-keys/{key['api_key']}",
+        json={"tx_limit_sats": 250, "daily_limit_sats": 1800},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["tx_limit_sats"] == 250
+    assert body["daily_limit_sats"] == 1800
+
+
+def test_update_api_key_limits_partial_success() -> None:
+    wallet = _make_wallet("owner-update-partial")
+    key = _make_key(wallet["wallet_id"], tx=100, daily=1000)
+
+    resp = client.patch(
+        f"/v1/api-keys/{key['api_key']}",
+        json={"tx_limit_sats": 300},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["tx_limit_sats"] == 300
+    assert body["daily_limit_sats"] == 1000
+
+
+def test_update_api_key_limits_unknown_key_returns_404() -> None:
+    resp = client.patch(
+        "/v1/api-keys/sk_m2m_unknown",
+        json={"tx_limit_sats": 200},
+    )
+    assert resp.status_code == 404
+
+
+def test_update_api_key_limits_empty_payload_returns_400() -> None:
+    wallet = _make_wallet("owner-update-empty")
+    key = _make_key(wallet["wallet_id"], tx=100, daily=1000)
+
+    resp = client.patch(
+        f"/v1/api-keys/{key['api_key']}",
+        json={},
+    )
+    assert resp.status_code == 400
 
 
 # ─── GET /v1/ledger?wallet_id= ───────────────────────────────────────────────

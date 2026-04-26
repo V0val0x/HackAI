@@ -220,3 +220,41 @@ make up
 - На Dashboard есть индикатор `Lightning mode`.
 - Должно быть: `lnbits (real payments)`.
 - Если видишь `stub (simulation)` — backend работает в режиме заглушки, реальные sats не списываются.
+
+---
+
+## 8) Desktop app для macOS (без Terminal у пользователя)
+
+В проекте добавлен Electron desktop shell (`desktop/`), который управляет стеком из UI:
+- `Start Stack` / `Stop Stack`,
+- health-статусы `db/backend/frontend`,
+- просмотр логов `docker compose`,
+- встроенный просмотр веб-интерфейса и route `/demo`.
+
+### Сборка `.app` (для разработчика/сборщика)
+
+Из корня проекта:
+
+```bash
+cd desktop
+npm install
+npm run dist
+```
+
+Артефакты появляются в `desktop/release/`:
+- `M2M Desktop-0.1.0-arm64.dmg`
+- `M2M Desktop-0.1.0-arm64.zip`
+
+### Использование `.app` (для пользователя)
+
+1. Установить и запустить Docker Desktop.
+2. Открыть `M2M Desktop.app`.
+3. Нажать `Start Stack`.
+4. Дождаться статусов `healthy` для backend/frontend.
+5. Использовать встроенный интерфейс; для демо нажать `Run Demo View`.
+6. Для остановки нажать `Stop Stack`.
+
+### Важные замечания
+
+- Приложение не требует ручного открытия Terminal, но Docker Desktop должен быть установлен и запущен.
+- Если сервисы не стартуют, открыть панель `Logs` в desktop app — там выводятся ошибки `docker compose`.

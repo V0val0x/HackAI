@@ -79,6 +79,11 @@ class CreateApiKeyRequest(BaseModel):
     daily_limit_sats: int = Field(gt=0)
 
 
+class UpdateApiKeyRequest(BaseModel):
+    tx_limit_sats: int | None = Field(default=None, gt=0)
+    daily_limit_sats: int | None = Field(default=None, gt=0)
+
+
 class PayInvoiceRequest(BaseModel):
     invoice: str = Field(min_length=4)
     amount_sats: int = Field(gt=0)
@@ -260,6 +265,10 @@ def pay_invoice(
             db.query(InvoiceModel).filter(InvoiceModel.bolt11 == req.invoice).first()
         )
         if matched_invoice and matched_invoice.status == "pending":
+            payee_wallet = db.get(WalletModel, matched_invoice.wallet_id)
+            if not payee_wallet:
+                raise HTTPException(status_code=404, detail="invoice wallet not found")
+            payee_wallet.balance_sats += req.amount_sats
             matched_invoice.status = "paid"
 
         response = {
@@ -305,6 +314,31 @@ def revoke_api_key(key: str, db: Session = Depends(get_db)) -> dict:
     api_key.active = False
     db.commit()
     return {"revoked": True}
+
+
+@app.patch("/v1/api-keys/{key}")
+def update_api_key_limits(key: str, req: UpdateApiKeyRequest, db: Session = Depends(get_db)) -> dict:
+    api_key = db.get(ApiKeyModel, key)
+    if not api_key:
+        raise HTTPException(status_code=404, detail="api key not found")
+
+    if req.tx_limit_sats is None and req.daily_limit_sats is None:
+        raise HTTPException(status_code=400, detail="no fields to update")
+
+    if req.tx_limit_sats is not None:
+        api_key.tx_limit_sats = req.tx_limit_sats
+    if req.daily_limit_sats is not None:
+        api_key.daily_limit_sats = req.daily_limit_sats
+
+    db.commit()
+    db.refresh(api_key)
+    return {
+        "api_key": api_key.key,
+        "wallet_id": api_key.wallet_id,
+        "tx_limit_sats": api_key.tx_limit_sats,
+        "daily_limit_sats": api_key.daily_limit_sats,
+        "active": api_key.active,
+    }
 
 
 @app.post("/v1/invoices", status_code=201)

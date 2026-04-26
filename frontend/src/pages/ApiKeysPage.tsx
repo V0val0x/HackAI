@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
-import { createApiKey, listApiKeys, revokeApiKey, type ApiKeyRecord } from "../api/client";
+import { createApiKey, listApiKeys, revokeApiKey, updateApiKeyLimits, type ApiKeyRecord } from "../api/client";
 import { WalletPicker } from "../components/WalletPicker";
 import { useWalletContext } from "../hooks/useWalletContext";
 
@@ -17,6 +17,9 @@ export function ApiKeysPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState<ApiKeysMode>(null);
+  const [editingKey, setEditingKey] = useState<string | null>(null);
+  const [editTxLimit, setEditTxLimit] = useState("");
+  const [editDailyLimit, setEditDailyLimit] = useState("");
 
   useEffect(() => {
     if (!mode) return;
@@ -73,6 +76,41 @@ export function ApiKeysPage() {
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to revoke API key");
+    }
+  };
+
+  const startEdit = (item: ApiKeyRecord) => {
+    setEditingKey(item.api_key);
+    setEditTxLimit(String(item.tx_limit_sats));
+    setEditDailyLimit(String(item.daily_limit_sats));
+  };
+
+  const cancelEdit = () => {
+    setEditingKey(null);
+    setEditTxLimit("");
+    setEditDailyLimit("");
+  };
+
+  const handleEditSave = async (apiKey: string) => {
+    const tx = Number(editTxLimit);
+    const daily = Number(editDailyLimit);
+    if (!Number.isFinite(tx) || tx <= 0 || !Number.isFinite(daily) || daily <= 0) {
+      setError("Limits must be positive numbers");
+      return;
+    }
+    setBusy(true);
+    try {
+      const updated = await updateApiKeyLimits(apiKey, {
+        tx_limit_sats: tx,
+        daily_limit_sats: daily
+      });
+      setKeys((prev) => prev.map((item) => (item.api_key === apiKey ? updated : item)));
+      setError(null);
+      cancelEdit();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to update limits");
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -153,25 +191,26 @@ export function ApiKeysPage() {
         ) : null}
 
         {mode === "load" ? (
-          <div className="signal-reveal mt-4">
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              void load(walletId.trim());
+            }}
+            className="signal-reveal mt-4 flex flex-wrap items-center gap-2"
+          >
             <WalletPicker
               value={walletId}
-              onChange={(id) => {
-                setWalletId(id);
-                if (id) void load(id);
-              }}
+              onChange={setWalletId}
               className="signal-input min-w-64 px-3 py-2 text-sm"
             />
-            {walletId && (
-              <button
-                type="button"
-                onClick={() => void load(walletId)}
-                className="signal-btn-secondary ml-2 px-3 py-2 text-sm"
-              >
-                Refresh
-              </button>
-            )}
-          </div>
+            <button
+              type="submit"
+              disabled={!walletId.trim()}
+              className="signal-btn-secondary px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Load
+            </button>
+          </form>
         ) : null}
       </div>
 
@@ -199,21 +238,76 @@ export function ApiKeysPage() {
                 <tr key={item.api_key} className="border-t border-[var(--signal-border)]">
                   <td className="px-4 py-3 font-mono text-xs">{item.api_key}</td>
                   <td className="px-4 py-3 font-mono">{item.wallet_id}</td>
-                  <td className="px-4 py-3">{item.tx_limit_sats}</td>
-                  <td className="px-4 py-3">{item.daily_limit_sats}</td>
+                  <td className="px-4 py-3">
+                    {editingKey === item.api_key ? (
+                      <input
+                        value={editTxLimit}
+                        onChange={(event) => setEditTxLimit(event.target.value)}
+                        type="number"
+                        className="signal-input w-28 px-2 py-1 text-xs"
+                        aria-label={`tx_limit_${item.api_key}`}
+                      />
+                    ) : (
+                      item.tx_limit_sats
+                    )}
+                  </td>
+                  <td className="px-4 py-3">
+                    {editingKey === item.api_key ? (
+                      <input
+                        value={editDailyLimit}
+                        onChange={(event) => setEditDailyLimit(event.target.value)}
+                        type="number"
+                        className="signal-input w-28 px-2 py-1 text-xs"
+                        aria-label={`daily_limit_${item.api_key}`}
+                      />
+                    ) : (
+                      item.daily_limit_sats
+                    )}
+                  </td>
                   <td className="px-4 py-3">
                     <span className={`rounded-full px-2 py-1 text-xs ${item.active ? "signal-badge-success" : "signal-muted"}`}>
                       {item.active ? "active" : "revoked"}
                     </span>
                   </td>
                   <td className="px-4 py-3">
-                    <button
-                      disabled={!item.active}
-                      onClick={() => void handleRevoke(item.api_key)}
-                      className="signal-btn-secondary px-3 py-1 text-xs disabled:opacity-50"
-                    >
-                      Revoke
-                    </button>
+                    <div className="flex flex-wrap gap-2">
+                      {editingKey === item.api_key ? (
+                        <>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleEditSave(item.api_key)}
+                            className="signal-btn-primary px-3 py-1 text-xs disabled:opacity-50"
+                          >
+                            Save
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={cancelEdit}
+                            className="signal-btn-secondary px-3 py-1 text-xs disabled:opacity-50"
+                          >
+                            Cancel
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={!item.active}
+                          onClick={() => startEdit(item)}
+                          className="signal-btn-secondary px-3 py-1 text-xs disabled:opacity-50"
+                        >
+                          Edit limits
+                        </button>
+                      )}
+                      <button
+                        disabled={!item.active || editingKey === item.api_key}
+                        onClick={() => void handleRevoke(item.api_key)}
+                        className="signal-btn-secondary px-3 py-1 text-xs disabled:opacity-50"
+                      >
+                        Revoke
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))
