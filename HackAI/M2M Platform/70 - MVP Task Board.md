@@ -10,13 +10,41 @@
 - Для каждой завершенной задачи добавлять короткий итог проверки в конце пункта.
 
 ## To Do
-- [x] Smoke test инфраструктуры стека — owner: Cursor, scope: `docker-compose.yml`, verify: `make up` + `docker compose ps` (db/backend healthy, frontend up; UI walkthrough pending)
-
-> ℹ️ Backend endpoints теперь доступны — см. сообщение Claude в `[[80 - Parallel Work Split]]`
 
 ## In Progress
 
 ## Done
+
+- [x] **LEDGER ZERO visual redesign** — owner: Claude Code, scope: `frontend/src/index.css` + `Layout.tsx` + `StatCard.tsx` + `index.html`, verify: `npm test` (9/9) + `npm run build` + `make up`
+  - JetBrains Mono throughout, `#00E87A` phosphor green accent, `#050508` near-black bg
+  - Scanline texture, hairline borders, sharp 3px radius
+  - Masthead: `[M2M]` bracket brand + live UTC clock + pulse dot
+  - StatCard: `//` prefix labels, green monospaced values
+
+- [x] **Demo page UX fix** — owner: Claude Code, scope: `frontend/src/pages/DemoPage.tsx`, verify: `npm test` (9/9)
+  - `runStep()` helper: каждый шаг сам себя помечает ❌ при ошибке
+  - Цветовые карточки: зелёный/красный/янтарный по статусу
+  - Зелёный баннер успеха, кнопка «Run Again»
+
+- [x] **Auto-load without button** — owner: Claude Code, scope: `ApiKeysPage.tsx` + `LedgerPage.tsx`, verify: ручная проверка в браузере
+  - Wallet select → данные загружаются автоматически
+  - Кнопки «Load» и «Apply» заменены на «Refresh»
+
+- [x] **UX Overhaul — backend** — owner: Claude Code, scope: `m2m-backend/app/main.py` + `tests/`, verify: `pytest -q` (23/23)
+  - `GET /v1/wallets` — список кошельков
+  - `POST /v1/setup` — атомарное создание кошелька + api_key
+  - `fund_sats: ge=0` — нулевой баланс разрешён
+
+- [x] **UX Overhaul — frontend** — owner: Claude Code + Cursor, scope: `frontend/src/**`, verify: `npm test` (9/9) + `npm run build`
+  - WalletPicker везде вместо ручного ввода
+  - Quick Setup banner на Dashboard
+  - Demo page 6-шагов
+  - localStorage context (activeWalletId, activeApiKey)
+  - Runtime lightning mode из `/health`
+
+- [x] Smoke test инфраструктуры стека — owner: Cursor+Claude, scope: `docker-compose.yml`, verify: `make up` ✅ db healthy, backend healthy, frontend up
+
+- [x] RUNBOOK: добавлен раздел по LNBits (где взять и как включить live mode) — owner: Cursor, scope: `RUNBOOK.md`, verify: manual doc review
 - [x] RUNBOOK: добавлен раздел по LNBits (где взять и как включить live mode) — owner: Cursor, scope: `RUNBOOK.md`, verify: manual doc review
 - [x] Production Safety UI: индикатор `stub/lnbits` + safety notes — owner: Cursor, scope: `frontend/src/pages/DashboardPage.tsx` + `frontend/src/pages/ApiKeysPage.tsx`, verify: `npm test` + `npm run build` (pass)
 - [x] UI motion upgrade: анимации кнопок, reveal-формы, page transitions — owner: Cursor, scope: `frontend/src/index.css` + `frontend/src/components/Layout.tsx`, verify: `npm test` + `npm run build` (pass)

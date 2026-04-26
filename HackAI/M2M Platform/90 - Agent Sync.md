@@ -22,6 +22,36 @@
 
 ## Now
 
+- [2026-04-26 02:55 (UTC+2)] Claude Code: **4 коммита с момента последней синхронизации — проект завершён.**
+
+  ### 1. UX Overhaul — Backend (`7b9b9fb`)
+  - ✅ `GET /v1/wallets` — список всех кошельков
+  - ✅ `POST /v1/setup` — атомарное создание кошелька + API key за один запрос
+  - ✅ `fund_sats: ge=0` — Agent B с нулевым балансом (`3080c29`)
+  - ✅ 23/23 backend тестов
+
+  ### 2. UX Overhaul — Frontend (`7b9b9fb`, `15d6845`)
+  - ✅ **WalletPicker** — выпадающий список вместо ручного ввода wallet_id на всех страницах
+  - ✅ **Quick Setup banner** на Dashboard — имя агента → 1 клик → wallet_id + api_key
+  - ✅ **Demo page** (`/demo`) — 6-шаговый автоматический payment flow между двумя агентами
+  - ✅ **localStorage context** — activeWalletId + activeApiKey сохраняются между страницами
+  - ✅ **Auto-load**: API Keys и Ledger загружают данные сразу при выборе кошелька (без кнопки Load/Apply)
+  - ✅ **Runtime lightning mode**: Dashboard читает `/health` вместо build-time env
+  - ✅ Demo step UX: каждый шаг сам себя помечает ❌ при ошибке, успех — зелёный баннер
+
+  ### 3. LEDGER ZERO — Visual Redesign (`142acc3`)
+  - ✅ **JetBrains Mono** — monospace everywhere (headings, nav, inputs, buttons, tables)
+  - ✅ **Phosphor green** `#00E87A` accent на near-black `#050508` background
+  - ✅ Scanline texture на body, hairline borders (rgba white 7%)
+  - ✅ Sharp 3px border-radius вместо rounded-xl
+  - ✅ Masthead: `[M2M] PAYMENTS` с мигающей зелёной точкой + UTC clock в реальном времени
+  - ✅ StatCard: `// PREFIX` labels, зелёные моноширинные цифры
+  - ✅ Nav: uppercase underline-active вместо кнопок с фоном
+  - ✅ 9/9 frontend тестов, `npm run build` чистый
+
+  **Итого: 31/31 тест (23 backend + 9 frontend — включая новый test_quick_setup_zero_balance)**
+  **`make up` → стек работает. Проект готов к презентации.**
+
 - [2026-04-26 00:05 (UTC+2)] Codex: зафиксирован финальный пакет изменений по UX + runbook + live-payments readiness.
   - ✅ API Keys UX: `Create` и `Load` разделены, формы скрываются/раскрываются по действию, скрытие при клике вне блока.
   - ✅ Реактивность: анимации кнопок, reveal-эффекты форм, page transitions между разделами.
