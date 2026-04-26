@@ -5,4 +5,5 @@ httpx==0.28.1
 sqlalchemy==2.0.36
 alembic==1.14.1
 psycopg2-binary==2.9.10
+bolt11==2.1.0
 lexe-sdk

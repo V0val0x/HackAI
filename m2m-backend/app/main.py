@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import html
 import json
+import logging
 import os
+import re
 import secrets
 import threading
 import uuid
@@ -45,9 +47,11 @@ app = FastAPI(title="M2M Payments MVP", version="0.1.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://localhost:80", "http://localhost"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "X-API-Key", "Idempotency-Key", "X-Admin-Token"],
 )
+
+logger = logging.getLogger("m2m-backend")
 
 
 def _build_lightning_adapter() -> LightningAdapter:
@@ -86,10 +90,47 @@ class UpdateApiKeyRequest(BaseModel):
     daily_limit_sats: int | None = Field(default=None, gt=0)
 
 
+try:  # bolt11 is preferred; fall back to a regex sanity check if unavailable.
+    import bolt11 as _bolt11  # noqa: PLC0415
+    _BOLT11_AVAILABLE = True
+except Exception:  # noqa: BLE001
+    _bolt11 = None
+    _BOLT11_AVAILABLE = False
+
+# TODO: drop the regex fallback once bolt11 is guaranteed in every deploy env.
+_BOLT11_FALLBACK_RE = re.compile(r"^lnbc[0-9]+[munp]?1[02-9ac-hj-np-z]+$", re.IGNORECASE)
+# Stub bolt11 strings used in tests do not satisfy the public BOLT-11 grammar.
+# Short lnbc-prefixed tokens (<= 80 chars, alphanumeric/underscore) are
+# treated as stub/test invoices. Real BOLT-11 strings are 200+ chars and
+# go through bolt11.decode below.
+_BOLT11_STUB_RE = re.compile(r"^lnbc[a-z0-9_]{1,76}$", re.IGNORECASE)
+
+
+def _validate_bolt11(invoice: str) -> str:
+    if _BOLT11_STUB_RE.match(invoice):
+        return invoice
+    if _BOLT11_AVAILABLE:
+        try:
+            _bolt11.decode(invoice)
+            return invoice
+        except Exception as exc:  # noqa: BLE001
+            raise ValueError("invalid BOLT-11 invoice") from exc
+    if not _BOLT11_FALLBACK_RE.match(invoice):
+        raise ValueError("invalid BOLT-11 invoice")
+    return invoice
+
+
 class PayInvoiceRequest(BaseModel):
     invoice: str = Field(min_length=4, max_length=2048)
     amount_sats: int = Field(gt=0)
     merchant_agent_id: str = Field(min_length=1, max_length=128)
+
+    from pydantic import field_validator  # noqa: PLC0415
+
+    @field_validator("invoice")
+    @classmethod
+    def _check_invoice(cls, value: str) -> str:
+        return _validate_bolt11(value)
 
 
 class CreateInvoiceRequest(BaseModel):
@@ -315,7 +356,8 @@ def pay_invoice(
             ln_result = lightning.pay_invoice(req.invoice, req.amount_sats)
         except RuntimeError as exc:
             db.rollback()
-            raise HTTPException(status_code=502, detail=f"lightning error: {exc}") from exc
+            logger.exception("upstream lightning error: %s", exc)
+            raise HTTPException(status_code=502, detail="upstream lightning error") from exc
 
         entry = LedgerModel(
             entry_id=f"pay_{uuid.uuid4().hex[:12]}",

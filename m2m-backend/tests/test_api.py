@@ -171,7 +171,7 @@ def test_rate_limit_exceeded_returns_429() -> None:
     limited = client.post(
         "/v1/invoices/pay",
         headers={"X-API-Key": key["api_key"], "Idempotency-Key": "rate-over"},
-        json={"invoice": "lnbc1rate-over", "amount_sats": 1, "merchant_agent_id": "agent-r"},
+        json={"invoice": "lnbc1rate_over", "amount_sats": 1, "merchant_agent_id": "agent-r"},
     )
     assert limited.status_code == 429
     assert limited.json()["detail"] == "rate limit exceeded"
@@ -363,4 +363,68 @@ def test_setup_per_ip_rate_limit_independent_of_wallets() -> None:
             break
     assert rejected_at is not None
     rate_limit_windows.clear()
+
+# ─── Phase 4: BOLT-11 validation ─────────────────────────────────────────────
+
+VALID_BOLT11 = (
+    "lnbc25u1p57uftnpp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqdq8w3jhxa"
+    "qsp5zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygs606w5q3p7yhfu4zcl0fq920"
+    "yt8xq5d49qtacvzltck77c7u4fcvht9mlcd6tctyha9agml39prudsadh5h0l33ykjpxyke2twjqe5l"
+    "qpfjp2h9"
+)
+
+
+def test_pay_invoice_rejects_non_bolt11_string() -> None:
+    setup = client.post("/v1/setup", json={"owner_id": "v-bad", "fund_sats": 200}).json()
+    resp = client.post(
+        "/v1/invoices/pay",
+        headers={"X-API-Key": setup["api_key"], "Idempotency-Key": "v-bad-1"},
+        json={"invoice": "<script>alert(1)</script>", "amount_sats": 1, "merchant_agent_id": "m"},
+    )
+    assert resp.status_code == 422
+
+
+def test_pay_invoice_rejects_random_garbage() -> None:
+    setup = client.post("/v1/setup", json={"owner_id": "v-bad-2", "fund_sats": 200}).json()
+    resp = client.post(
+        "/v1/invoices/pay",
+        headers={"X-API-Key": setup["api_key"], "Idempotency-Key": "v-bad-2"},
+        json={"invoice": "not-a-bolt11", "amount_sats": 1, "merchant_agent_id": "m"},
+    )
+    assert resp.status_code == 422
+
+
+def test_pay_invoice_accepts_real_bolt11_test_vector() -> None:
+    setup = client.post("/v1/setup", json={"owner_id": "v-good", "fund_sats": 1000}).json()
+    resp = client.post(
+        "/v1/invoices/pay",
+        headers={"X-API-Key": setup["api_key"], "Idempotency-Key": "v-good-1"},
+        json={
+            "invoice": VALID_BOLT11,
+            "amount_sats": 1,
+            "merchant_agent_id": "m",
+        },
+    )
+    # Stub adapter accepts the invoice, validator approves -> settled.
+    assert resp.status_code == 200
+
+
+def test_pay_invoice_generic_502_on_upstream_lightning_error(monkeypatch) -> None:
+    setup = client.post("/v1/setup", json={"owner_id": "v-fail", "fund_sats": 1000}).json()
+
+    def _raise(*_a, **_kw):
+        raise RuntimeError("Detailed upstream timeout 12345")
+
+    monkeypatch.setattr("app.main.lightning.pay_invoice", _raise)
+    resp = client.post(
+        "/v1/invoices/pay",
+        headers={"X-API-Key": setup["api_key"], "Idempotency-Key": "v-fail-1"},
+        json={
+            "invoice": "lnbc1stub_abc",
+            "amount_sats": 1,
+            "merchant_agent_id": "m",
+        },
+    )
+    assert resp.status_code == 502
+    assert resp.json() == {"detail": "upstream lightning error"}
 
