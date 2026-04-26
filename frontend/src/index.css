@@ -2,118 +2,137 @@
 @tailwind components;
 @tailwind utilities;
 
-:root,
-:root[data-theme-mode="light"] {
-  --signal-bg: #f5f7fb;
-  --signal-surface: #ffffff;
-  --signal-surface-strong: #eef2f8;
-  --signal-border: #d8e0ed;
-  --signal-text: #1d2a3c;
-  --signal-muted: #5e728f;
-  --signal-accent: #d88b2e;
-  --signal-accent-soft: #f4dfc0;
-  --signal-danger-bg: #fdecec;
-  --signal-danger-border: #f3c2c2;
-  --signal-danger-text: #9e3030;
-  --signal-success-bg: #e9f7ef;
-  --signal-success-text: #2d7b4f;
+/* ─── LEDGER ZERO — Phosphor Terminal Design System ─────────────────────── */
+
+:root {
+  --signal-bg:             #050508;
+  --signal-surface:        #09090F;
+  --signal-surface-strong: #0F1019;
+  --signal-border:         rgba(255, 255, 255, 0.07);
+  --signal-border-bright:  rgba(255, 255, 255, 0.14);
+  --signal-text:           #CDD9E5;
+  --signal-muted:          #4E5A6E;
+  --signal-accent:         #00E87A;
+  --signal-accent-dim:     rgba(0, 232, 122, 0.08);
+  --signal-accent-border:  rgba(0, 232, 122, 0.22);
+  --signal-danger-bg:      rgba(255, 80, 90, 0.08);
+  --signal-danger-border:  rgba(255, 80, 90, 0.22);
+  --signal-danger-text:    #FF8088;
+  --signal-success-bg:     rgba(0, 232, 122, 0.08);
+  --signal-success-text:   #00E87A;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme-mode="light"]):not([data-theme-mode="dark"]) {
-    --signal-bg: #0d1420;
-    --signal-surface: #131d2b;
-    --signal-surface-strong: #1a2638;
-    --signal-border: #27354a;
-    --signal-text: #e7edf7;
-    --signal-muted: #9db0c8;
-    --signal-accent: #e3a657;
-    --signal-accent-soft: #3c2f1d;
-    --signal-danger-bg: #3d1f24;
-    --signal-danger-border: #6e313a;
-    --signal-danger-text: #ffb4bf;
-    --signal-success-bg: #1d3828;
-    --signal-success-text: #9de2b8;
-  }
+/* ─── Base ───────────────────────────────────────────────────────────────── */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
 }
 
-:root[data-theme-mode="dark"] {
-  --signal-bg: #0d1420;
-  --signal-surface: #131d2b;
-  --signal-surface-strong: #1a2638;
-  --signal-border: #27354a;
-  --signal-text: #e7edf7;
-  --signal-muted: #9db0c8;
-  --signal-accent: #e3a657;
-  --signal-accent-soft: #3c2f1d;
-  --signal-danger-bg: #3d1f24;
-  --signal-danger-border: #6e313a;
-  --signal-danger-text: #ffb4bf;
-  --signal-success-bg: #1d3828;
-  --signal-success-text: #9de2b8;
+html {
+  font-size: 13px;
 }
 
 body {
   margin: 0;
   min-height: 100vh;
-  font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
-  background: linear-gradient(180deg, var(--signal-bg) 0%, color-mix(in oklab, var(--signal-bg), #ffffff 2%) 100%);
+  font-family: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', monospace;
+  font-size: 13px;
+  line-height: 1.6;
+  background: var(--signal-bg);
   color: var(--signal-text);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  /* subtle scanline texture */
+  background-image: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    rgba(0, 0, 0, 0.03) 2px,
+    rgba(0, 0, 0, 0.03) 4px
+  );
 }
+
+/* ─── Shell ──────────────────────────────────────────────────────────────── */
 
 .signal-print-shell {
   color: var(--signal-text);
+  min-height: 100vh;
 }
+
+/* ─── Masthead ───────────────────────────────────────────────────────────── */
 
 .signal-print-masthead {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: rgba(5, 5, 8, 0.92);
   border-bottom: 1px solid var(--signal-border);
-  background: color-mix(in oklab, var(--signal-surface), transparent 8%);
-  backdrop-filter: blur(8px);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
 }
 
-.signal-print-masthead::after {
-  content: "LIVE SIGNAL";
-  position: absolute;
-  right: 1.5rem;
-  top: 0.35rem;
-  font-size: 10px;
-  letter-spacing: 0.24em;
-  color: var(--signal-muted);
-}
+/* ─── Brand ──────────────────────────────────────────────────────────────── */
 
 .signal-brand {
-  font-family: "Roboto Slab", Georgia, serif;
-  letter-spacing: 0.015em;
-  font-size: 1.25rem;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
   color: var(--signal-text);
 }
 
+/* ─── Nav ────────────────────────────────────────────────────────────────── */
+
 .signal-nav-link {
-  border: 1px solid transparent;
+  position: relative;
   color: var(--signal-muted);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 0.35rem 0;
+  border-bottom: 2px solid transparent;
+  transition: color 150ms ease, border-color 150ms ease;
 }
 
 .signal-nav-link:hover {
-  border-color: var(--signal-border);
-  background: var(--signal-surface-strong);
   color: var(--signal-text);
 }
 
 .signal-nav-active {
-  border: 1px solid var(--signal-accent);
-  background: var(--signal-accent-soft);
-  color: var(--signal-text);
+  position: relative;
+  color: var(--signal-accent);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 0.35rem 0;
+  border-bottom: 2px solid var(--signal-accent);
 }
+
+/* ─── Panel ──────────────────────────────────────────────────────────────── */
 
 .signal-panel {
   border: 1px solid var(--signal-border);
+  border-left: 2px solid rgba(0, 232, 122, 0.12);
   background: var(--signal-surface);
-  border-radius: 14px;
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+  border-radius: 3px;
+  transition: border-color 180ms ease;
 }
 
+.signal-panel:hover {
+  border-color: var(--signal-border-bright);
+  border-left-color: rgba(0, 232, 122, 0.28);
+}
+
+/* ─── Typography ─────────────────────────────────────────────────────────── */
+
 .signal-section-title {
-  letter-spacing: 0.01em;
+  font-family: 'JetBrains Mono', monospace;
+  font-weight: 600;
+  letter-spacing: 0.04em;
   color: var(--signal-text);
 }
 
@@ -121,77 +140,119 @@ body {
   color: var(--signal-muted);
 }
 
+/* ─── Inputs ─────────────────────────────────────────────────────────────── */
+
 .signal-input {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
   border: 1px solid var(--signal-border);
-  border-radius: 10px;
-  background: color-mix(in oklab, var(--signal-surface), var(--signal-bg) 15%);
+  border-radius: 3px;
+  background: var(--signal-bg);
+  color: var(--signal-text);
+  outline: none;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.signal-input:focus {
+  border-color: var(--signal-accent-border);
+  box-shadow: 0 0 0 3px var(--signal-accent-dim);
+}
+
+select.signal-input option {
+  background: #0F1019;
   color: var(--signal-text);
 }
 
+/* ─── Buttons ────────────────────────────────────────────────────────────── */
+
 .signal-btn-primary {
-  border-radius: 10px;
-  border: 1px solid color-mix(in oklab, var(--signal-accent), #000000 12%);
-  background: var(--signal-accent);
-  color: #1c1407;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
   font-weight: 600;
-  transition: transform 160ms ease, filter 160ms ease, box-shadow 180ms ease;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  border-radius: 3px;
+  border: 1px solid var(--signal-accent);
+  background: var(--signal-accent);
+  color: #050508;
+  cursor: pointer;
+  transition: filter 150ms ease, box-shadow 150ms ease, transform 100ms ease;
 }
 
-.signal-btn-primary:hover {
-  filter: brightness(1.02);
-  box-shadow: 0 6px 18px rgba(216, 139, 46, 0.32);
+.signal-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+  box-shadow: 0 0 20px rgba(0, 232, 122, 0.25);
 }
 
-.signal-btn-primary:active {
-  transform: translateY(1px) scale(0.985);
+.signal-btn-primary:active:not(:disabled) {
+  transform: translateY(1px);
 }
 
 .signal-btn-secondary {
-  border-radius: 10px;
-  border: 1px solid var(--signal-border);
-  background: var(--signal-surface-strong);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  border-radius: 3px;
+  border: 1px solid var(--signal-border-bright);
+  background: transparent;
+  color: var(--signal-muted);
+  cursor: pointer;
+  transition: color 150ms ease, border-color 150ms ease, background 150ms ease, transform 100ms ease;
+}
+
+.signal-btn-secondary:hover:not(:disabled) {
   color: var(--signal-text);
-  transition: transform 160ms ease, background 160ms ease, border-color 160ms ease;
+  border-color: var(--signal-border-bright);
+  background: var(--signal-surface-strong);
 }
 
-.signal-btn-secondary:hover {
-  border-color: color-mix(in oklab, var(--signal-border), var(--signal-text) 12%);
+.signal-btn-secondary:active:not(:disabled) {
+  transform: translateY(1px);
 }
 
-.signal-btn-secondary:active {
-  transform: translateY(1px) scale(0.985);
-}
+/* ─── Alerts ─────────────────────────────────────────────────────────────── */
 
 .signal-alert-error {
   border: 1px solid var(--signal-danger-border);
   background: var(--signal-danger-bg);
   color: var(--signal-danger-text);
+  border-radius: 3px;
+  font-size: 12px;
 }
 
+/* ─── Badges ─────────────────────────────────────────────────────────────── */
+
 .signal-badge-success {
-  background: var(--signal-success-bg);
-  color: var(--signal-success-text);
+  display: inline-block;
+  border-radius: 2px;
+  border: 1px solid var(--signal-accent-border);
+  background: var(--signal-accent-dim);
+  color: var(--signal-accent);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-weight: 600;
 }
+
+/* ─── Theme switcher (legacy, kept small) ────────────────────────────────── */
 
 .signal-theme-switcher {
   border: 1px solid var(--signal-border);
-  background: color-mix(in oklab, var(--signal-surface), var(--signal-bg) 12%);
+  background: transparent;
 }
 
-.signal-theme-switcher .signal-nav-link,
-.signal-theme-switcher .signal-nav-active {
-  min-width: 56px;
-  text-align: center;
-}
+/* ─── Animations ─────────────────────────────────────────────────────────── */
 
 .signal-page-enter {
-  animation: signalPageEnter 280ms ease both;
+  animation: signalPageEnter 200ms ease both;
 }
 
 @keyframes signalPageEnter {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(5px);
   }
   to {
     opacity: 1;
@@ -200,19 +261,65 @@ body {
 }
 
 .signal-reveal {
+  animation: signalReveal 220ms ease both;
   overflow: hidden;
-  animation: signalReveal 260ms ease both;
 }
 
 @keyframes signalReveal {
   from {
     opacity: 0;
-    transform: translateY(-8px);
+    transform: translateY(-6px);
     max-height: 0;
   }
   to {
     opacity: 1;
     transform: translateY(0);
-    max-height: 360px;
+    max-height: 400px;
   }
+}
+
+/* ─── Live pulse indicator ───────────────────────────────────────────────── */
+
+@keyframes pulse-green {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.25; }
+}
+
+.live-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--signal-accent);
+  animation: pulse-green 2s ease-in-out infinite;
+}
+
+/* ─── Table refinements ──────────────────────────────────────────────────── */
+
+table {
+  font-variant-numeric: tabular-nums;
+  border-collapse: collapse;
+}
+
+th {
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--signal-muted);
+  border-bottom: 1px solid var(--signal-border);
+}
+
+td {
+  font-size: 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+  color: var(--signal-text);
+}
+
+tr:last-child td {
+  border-bottom: none;
+}
+
+tr:hover td {
+  background: rgba(0, 232, 122, 0.02);
 }
