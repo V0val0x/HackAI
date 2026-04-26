@@ -11,7 +11,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Deque, Dict
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
@@ -155,17 +155,39 @@ def list_wallets(db: Session = Depends(get_db)) -> list:
     ]
 
 
+_LOOPBACK_HOSTS = {"127.0.0.1", "::1", "localhost"}
+
+
+def _is_loopback_request(request: Request) -> bool:
+    client = request.client
+    if client is None:
+        return False
+    return client.host in _LOOPBACK_HOSTS
+
+
 @app.post("/v1/admin/reset")
 def admin_reset(
+    request: Request,
     x_admin_token: str = Header(default="", alias="X-Admin-Token"),
     db: Session = Depends(get_db),
 ) -> dict:
-    """Wipe all demo data. Requires X-Admin-Token header matching ADMIN_TOKEN env var."""
-    expected = os.environ.get("ADMIN_TOKEN", "")
-    if not expected:
-        raise HTTPException(status_code=401, detail="ADMIN_TOKEN not configured")
-    if not secrets.compare_digest(x_admin_token, expected):
-        raise HTTPException(status_code=403, detail="invalid admin token")
+    """Wipe all demo data.
+
+    Auth (Phase 2, Option A):
+      - Loopback (127.0.0.1 / ::1) AND ``LIGHTNING_BACKEND=stub`` -> allowed
+        without a token so the local demo flow works out of the box.
+      - Otherwise ``X-Admin-Token`` must match ``ADMIN_TOKEN`` (constant-time).
+        Missing/empty ``ADMIN_TOKEN`` always rejects with 401.
+    """
+    backend = os.environ.get("LIGHTNING_BACKEND", "stub").lower()
+    loopback_bypass = backend == "stub" and _is_loopback_request(request)
+
+    if not loopback_bypass:
+        expected = os.environ.get("ADMIN_TOKEN", "")
+        if not expected:
+            raise HTTPException(status_code=401, detail="ADMIN_TOKEN not configured")
+        if not x_admin_token or not secrets.compare_digest(x_admin_token, expected):
+            raise HTTPException(status_code=401, detail="invalid admin token")
     cleared = {
         "ledger": db.query(LedgerModel).delete(),
         "invoices": db.query(InvoiceModel).delete(),

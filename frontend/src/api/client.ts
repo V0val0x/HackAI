@@ -90,6 +90,9 @@ export async function getHealth(): Promise<HealthResponse> {
 }
 
 export async function resetDemoData(): Promise<{ reset: boolean; cleared: Record<string, number> }> {
+  // No X-Admin-Token: relies on the backend's loopback+stub bypass (Phase 2).
+  // Real LN backends need the operator to call admin reset from Electron or
+  // curl with `X-Admin-Token`; the dashboard never holds the secret.
   return request<{ reset: boolean; cleared: Record<string, number> }>("/v1/admin/reset", {
     method: "POST"
   });

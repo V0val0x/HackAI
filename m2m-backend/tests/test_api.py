@@ -192,15 +192,19 @@ def test_dashboard_shows_wallet_data() -> None:
 
 # ─── Admin reset auth ────────────────────────────────────────────────────────
 
-def test_admin_reset_requires_token() -> None:
+def test_admin_reset_requires_token(monkeypatch) -> None:
+    # Phase 2: with no ADMIN_TOKEN env and a non-loopback caller, must reject.
+    monkeypatch.delenv("ADMIN_TOKEN", raising=False)
+    monkeypatch.setattr("app.main._is_loopback_request", lambda req: False)
     resp = client.post("/v1/admin/reset")
     assert resp.status_code == 401
 
 
 def test_admin_reset_wrong_token(monkeypatch) -> None:
     monkeypatch.setenv("ADMIN_TOKEN", "demo-secret")
+    monkeypatch.setattr("app.main._is_loopback_request", lambda req: False)
     resp = client.post("/v1/admin/reset", headers={"X-Admin-Token": "wrong"})
-    assert resp.status_code == 403
+    assert resp.status_code == 401
 
 
 def test_admin_reset_correct_token(monkeypatch) -> None:
@@ -260,3 +264,48 @@ def test_patch_limits_requires_matching_api_key() -> None:
     api_key = setup["api_key"]
     resp = client.patch(f"/v1/api-keys/{api_key}", json={"tx_limit_sats": 9999})
     assert resp.status_code == 401
+
+# ─── Phase 2: loopback + stub bypass ─────────────────────────────────────────
+
+def test_admin_reset_loopback_stub_no_token(monkeypatch) -> None:
+    # Loopback caller + LIGHTNING_BACKEND=stub => bypass even without token.
+    monkeypatch.delenv("ADMIN_TOKEN", raising=False)
+    monkeypatch.setenv("LIGHTNING_BACKEND", "stub")
+    monkeypatch.setattr("app.main._is_loopback_request", lambda req: True)
+    resp = client.post("/v1/admin/reset")
+    assert resp.status_code == 200
+    assert resp.json()["reset"] is True
+
+
+def test_admin_reset_loopback_lnbits_no_token(monkeypatch) -> None:
+    # Loopback caller but real LN backend => still requires token.
+    monkeypatch.delenv("ADMIN_TOKEN", raising=False)
+    monkeypatch.setenv("LIGHTNING_BACKEND", "lnbits")
+    monkeypatch.setattr("app.main._is_loopback_request", lambda req: True)
+    resp = client.post("/v1/admin/reset")
+    assert resp.status_code == 401
+
+
+def test_admin_reset_non_loopback_no_token(monkeypatch) -> None:
+    # Non-loopback caller, stub backend, no token => still rejected.
+    monkeypatch.delenv("ADMIN_TOKEN", raising=False)
+    monkeypatch.setenv("LIGHTNING_BACKEND", "stub")
+    monkeypatch.setattr("app.main._is_loopback_request", lambda req: False)
+    resp = client.post("/v1/admin/reset")
+    assert resp.status_code == 401
+
+
+def test_admin_reset_any_host_with_valid_token(monkeypatch) -> None:
+    # Any host with a valid token must always succeed.
+    monkeypatch.setenv("ADMIN_TOKEN", "release-secret")
+    monkeypatch.setattr("app.main._is_loopback_request", lambda req: False)
+    resp = client.post("/v1/admin/reset", headers={"X-Admin-Token": "release-secret"})
+    assert resp.status_code == 200
+
+
+def test_admin_reset_any_host_with_bad_token(monkeypatch) -> None:
+    monkeypatch.setenv("ADMIN_TOKEN", "release-secret")
+    monkeypatch.setattr("app.main._is_loopback_request", lambda req: False)
+    resp = client.post("/v1/admin/reset", headers={"X-Admin-Token": "nope"})
+    assert resp.status_code == 401
+
