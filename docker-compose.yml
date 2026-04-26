@@ -4,9 +4,7 @@ services:
     environment:
       POSTGRES_DB: m2m
       POSTGRES_USER: m2m
-      POSTGRES_PASSWORD: m2m
-    ports:
-      - "5432:5432"
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-m2m}
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U m2m -d m2m"]
       interval: 5s
@@ -16,15 +14,16 @@ services:
   backend:
     build: ./m2m-backend
     environment:
-      DATABASE_URL: postgresql://m2m:m2m@db:5432/m2m
+      DATABASE_URL: postgresql://m2m:${POSTGRES_PASSWORD:-m2m}@db:5432/m2m
       LIGHTNING_BACKEND: ${LIGHTNING_BACKEND:-stub}
       LNBITS_URL: ${LNBITS_URL:-}
       LNBITS_KEY: ${LNBITS_KEY:-}
       ALBY_TOKEN: ${ALBY_TOKEN:-}
       LEXE_SEED: ${LEXE_SEED:-}
       LEXE_NETWORK: ${LEXE_NETWORK:-mainnet}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-__SET_ME__}
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     depends_on:
       db:
         condition: service_healthy
