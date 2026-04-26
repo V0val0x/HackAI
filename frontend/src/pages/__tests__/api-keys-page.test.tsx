@@ -1,12 +1,13 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, test, vi } from "vitest";
 import { ApiKeysPage } from "../ApiKeysPage";
-import { createApiKey, listApiKeys, revokeApiKey } from "../../api/client";
+import { createApiKey, listApiKeys, listWallets, revokeApiKey } from "../../api/client";
 
 vi.mock("../../api/client", () => ({
   createApiKey: vi.fn(),
   listApiKeys: vi.fn(),
-  revokeApiKey: vi.fn()
+  revokeApiKey: vi.fn(),
+  listWallets: vi.fn()
 }));
 
 describe("ApiKeysPage", () => {
@@ -18,6 +19,7 @@ describe("ApiKeysPage", () => {
   });
 
   test("shows backend error when list endpoint fails", async () => {
+    vi.mocked(listWallets).mockResolvedValue([{ wallet_id: "wal_1", owner_id: "agent_1", balance_sats: 100 }]);
     vi.mocked(createApiKey).mockResolvedValue({
       api_key: "sk_m2m_x",
       wallet_id: "wal_1",
@@ -31,7 +33,8 @@ describe("ApiKeysPage", () => {
     render(<ApiKeysPage />);
 
     fireEvent.click(screen.getByRole("button", { name: /create api key/i }));
-    fireEvent.change(screen.getByPlaceholderText("wallet_id"), { target: { value: "wal_1" } });
+    await waitFor(() => expect(screen.getByRole("option", { name: /wal_1/i })).toBeInTheDocument());
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "wal_1" } });
     fireEvent.change(screen.getByPlaceholderText("tx_limit_sats"), { target: { value: "200" } });
     fireEvent.change(screen.getByPlaceholderText("daily_limit_sats"), { target: { value: "1000" } });
 

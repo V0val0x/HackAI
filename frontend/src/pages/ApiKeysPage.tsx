@@ -1,13 +1,16 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { createApiKey, listApiKeys, revokeApiKey, type ApiKeyRecord } from "../api/client";
+import { WalletPicker } from "../components/WalletPicker";
+import { useWalletContext } from "../hooks/useWalletContext";
 
 type ApiKeysMode = "create" | "load" | null;
 
 export function ApiKeysPage() {
+  const { activeWalletId, setActiveWalletId, setActiveApiKey } = useWalletContext();
   const lightningMode = (import.meta.env.VITE_LIGHTNING_BACKEND ?? "stub").toString().toLowerCase();
   const isLiveMode = lightningMode === "lnbits";
   const panelRef = useRef<HTMLDivElement | null>(null);
-  const [walletId, setWalletId] = useState("");
+  const [walletId, setWalletId] = useState(activeWalletId);
   const [txLimit, setTxLimit] = useState("200");
   const [dailyLimit, setDailyLimit] = useState("1000");
   const [keys, setKeys] = useState<ApiKeyRecord[]>([]);
@@ -51,6 +54,8 @@ export function ApiKeysPage() {
         tx_limit_sats: Number(txLimit),
         daily_limit_sats: Number(dailyLimit)
       });
+      setActiveWalletId(walletId.trim());
+      setActiveApiKey(record.api_key);
       setKeys((prev) => [record, ...prev]);
       await load(walletId.trim());
       setError(null);
@@ -111,12 +116,10 @@ export function ApiKeysPage() {
 
         {mode === "create" ? (
           <form onSubmit={submitCreate} className="signal-reveal mt-4 grid gap-3 md:grid-cols-4">
-            <input
+            <WalletPicker
               value={walletId}
-              onChange={(event) => setWalletId(event.target.value)}
-              placeholder="wallet_id"
+              onChange={setWalletId}
               className="signal-input px-3 py-2 text-sm"
-              required
             />
             {walletId.trim() ? (
               <>
@@ -144,7 +147,7 @@ export function ApiKeysPage() {
                 </button>
               </>
             ) : (
-              <p className="signal-muted text-xs md:col-span-3">Start typing `wallet_id` to reveal limits and submit action.</p>
+              <p className="signal-muted text-xs md:col-span-3">Select wallet to reveal limits and submit action.</p>
             )}
           </form>
         ) : null}
@@ -157,12 +160,10 @@ export function ApiKeysPage() {
             }}
             className="signal-reveal mt-4 flex flex-wrap items-center gap-2"
           >
-            <input
+            <WalletPicker
               value={walletId}
-              onChange={(event) => setWalletId(event.target.value)}
-              placeholder="wallet_id"
+              onChange={setWalletId}
               className="signal-input min-w-64 px-3 py-2 text-sm"
-              required
             />
             <button
               type="submit"

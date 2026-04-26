@@ -1,9 +1,65 @@
 import { useEffect, useMemo, useState } from "react";
-import { getDashboardSnapshot } from "../api/client";
+import { getLedger, listWallets, quickSetup, type SetupResponse } from "../api/client";
 import { StatCard } from "../components/StatCard";
+import { useWalletContext } from "../hooks/useWalletContext";
+
+function QuickSetupBanner({ onSetup }: { onSetup: (result: SetupResponse) => void }) {
+  const [ownerName, setOwnerName] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState<SetupResponse | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleSetup() {
+    if (!ownerName.trim()) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const response = await quickSetup({ owner_id: ownerName.trim() });
+      setResult(response);
+      onSetup(response);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Quick setup failed");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  if (result) {
+    return (
+      <div className="signal-panel rounded-xl border border-emerald-600/30 bg-emerald-950/20 p-4">
+        <p className="font-semibold text-emerald-400">Wallet ready!</p>
+        <p className="signal-muted mt-1 font-mono text-xs">Wallet: {result.wallet_id}</p>
+        <p className="signal-muted font-mono text-xs">API Key: {result.api_key}</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="signal-panel rounded-xl p-4">
+      <p className="mb-3 font-semibold">Quick Setup - create a funded wallet instantly</p>
+      <div className="flex flex-wrap gap-2">
+        <input
+          value={ownerName}
+          onChange={(e) => setOwnerName(e.target.value)}
+          placeholder="Agent name (e.g. my-bot)"
+          className="signal-input min-w-72 flex-1 px-3 py-2 text-sm"
+        />
+        <button
+          onClick={handleSetup}
+          disabled={loading || !ownerName.trim()}
+          className="signal-btn-primary px-4 py-2 text-sm disabled:opacity-50"
+        >
+          {loading ? "..." : "Set Up Now"}
+        </button>
+      </div>
+      {error ? <p className="signal-alert-error mt-3 rounded-md p-2 text-xs">{error}</p> : null}
+    </div>
+  );
+}
 
 export function DashboardPage() {
-  const [lightningMode, setLightningMode] = useState<string>("stub");
+  const { setActiveWalletId, setActiveApiKey } = useWalletContext();
+  const lightningMode = (import.meta.env.VITE_LIGHTNING_BACKEND ?? "stub").toString().toLowerCase();
   const isLiveMode = lightningMode === "lnbits";
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -15,14 +71,10 @@ export function DashboardPage() {
   const load = async () => {
     try {
       setError(null);
-      const [snapshot, healthRes] = await Promise.all([
-        getDashboardSnapshot(),
-        fetch("/health").then(r => r.json()).catch(() => ({})),
-      ]);
-      if (healthRes.lightning_backend) setLightningMode(healthRes.lightning_backend);
-      setWalletCount(snapshot.wallets.length);
-      setTotalBalance(snapshot.wallets.reduce((sum, wallet) => sum + wallet.balance_sats, 0));
-      setTotalPayments(snapshot.totalPayments);
+      const [wallets, ledger] = await Promise.all([listWallets(), getLedger()]);
+      setWalletCount(wallets.length);
+      setTotalBalance(wallets.reduce((sum, wallet) => sum + wallet.balance_sats, 0));
+      setTotalPayments(ledger.length);
       setLastUpdated(new Date());
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unknown error");
@@ -64,6 +116,14 @@ export function DashboardPage() {
       </div>
 
       {error ? <p className="signal-alert-error rounded-md p-3 text-sm">{error}</p> : null}
+
+      <QuickSetupBanner
+        onSetup={(result) => {
+          setActiveWalletId(result.wallet_id);
+          setActiveApiKey(result.api_key);
+          void load();
+        }}
+      />
 
       <div className="signal-panel rounded-xl p-4 text-sm">
         <p className="font-semibold">Production Safety</p>

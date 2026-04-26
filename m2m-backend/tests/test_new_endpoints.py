@@ -42,6 +42,53 @@ def setup_function() -> None:
     rate_limit_windows.clear()
 
 
+# ─── GET /v1/wallets ─────────────────────────────────────────────────────────
+
+def test_list_wallets_empty() -> None:
+    resp = client.get("/v1/wallets")
+    assert resp.status_code == 200
+    assert resp.json() == []
+
+
+def test_list_wallets_returns_all() -> None:
+    client.post("/v1/wallets", json={"owner_id": "owner-alpha"})
+    client.post("/v1/wallets", json={"owner_id": "owner-beta"})
+
+    resp = client.get("/v1/wallets")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert len(body) >= 2
+    owner_ids = [w["owner_id"] for w in body]
+    assert "owner-alpha" in owner_ids
+    assert "owner-beta" in owner_ids
+
+
+# ─── POST /v1/setup ──────────────────────────────────────────────────────────
+
+def test_quick_setup_returns_wallet_and_api_key() -> None:
+    resp = client.post("/v1/setup", json={"owner_id": "demo"})
+    assert resp.status_code == 201
+    body = resp.json()
+    assert body["wallet_id"].startswith("wal_")
+    assert body["api_key"].startswith("sk_m2m_")
+    assert body["owner_id"] == "demo"
+    assert body["balance_sats"] == 1000
+    assert body["tx_limit_sats"] == 500
+    assert body["daily_limit_sats"] == 2000
+
+
+def test_quick_setup_custom_limits() -> None:
+    resp = client.post(
+        "/v1/setup",
+        json={"owner_id": "custom", "fund_sats": 500, "tx_limit_sats": 100, "daily_limit_sats": 800},
+    )
+    assert resp.status_code == 201
+    body = resp.json()
+    assert body["balance_sats"] == 500
+    assert body["tx_limit_sats"] == 100
+    assert body["daily_limit_sats"] == 800
+
+
 # ─── helpers ────────────────────────────────────────────────────────────────
 
 def _make_wallet(owner: str = "test-owner") -> dict:

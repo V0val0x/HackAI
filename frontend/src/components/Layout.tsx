@@ -6,7 +6,8 @@ const navItems = [
   { to: "/", label: "Dashboard" },
   { to: "/wallets", label: "Wallets" },
   { to: "/api-keys", label: "API Keys" },
-  { to: "/ledger", label: "Ledger" }
+  { to: "/ledger", label: "Ledger" },
+  { to: "/demo", label: "Demo" }
 ];
 
 type ThemeMode = "system" | "light" | "dark";

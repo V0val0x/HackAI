@@ -91,6 +91,13 @@ class CreateInvoiceRequest(BaseModel):
     expires_in_seconds: int = Field(default=3600, gt=0, le=86400)
 
 
+class SetupRequest(BaseModel):
+    owner_id: str = Field(min_length=1)
+    fund_sats: int = Field(default=1000, gt=0)
+    tx_limit_sats: int = Field(default=500, gt=0)
+    daily_limit_sats: int = Field(default=2000, gt=0)
+
+
 @app.get("/health")
 def health() -> dict:
     return {
@@ -129,6 +136,40 @@ def get_wallet(wallet_id: str, db: Session = Depends(get_db)) -> dict:
         "owner_id": wallet.owner_id,
         "balance_sats": wallet.balance_sats,
         "spent_today_sats": spent,
+    }
+
+
+@app.get("/v1/wallets")
+def list_wallets(db: Session = Depends(get_db)) -> list:
+    wallets = db.query(WalletModel).all()
+    return [
+        {"wallet_id": w.wallet_id, "owner_id": w.owner_id, "balance_sats": w.balance_sats}
+        for w in wallets
+    ]
+
+
+@app.post("/v1/setup", status_code=201)
+def quick_setup(req: SetupRequest, db: Session = Depends(get_db)) -> dict:
+    wallet_id = f"wal_{uuid.uuid4().hex[:12]}"
+    wallet = WalletModel(wallet_id=wallet_id, owner_id=req.owner_id, balance_sats=req.fund_sats)
+    db.add(wallet)
+    db.flush()
+    api_key_value = f"sk_m2m_{secrets.token_urlsafe(24)}"
+    key = ApiKeyModel(
+        key=api_key_value,
+        wallet_id=wallet_id,
+        tx_limit_sats=req.tx_limit_sats,
+        daily_limit_sats=req.daily_limit_sats,
+    )
+    db.add(key)
+    db.commit()
+    return {
+        "wallet_id": wallet_id,
+        "owner_id": req.owner_id,
+        "balance_sats": req.fund_sats,
+        "api_key": api_key_value,
+        "tx_limit_sats": req.tx_limit_sats,
+        "daily_limit_sats": req.daily_limit_sats,
     }
 
 
