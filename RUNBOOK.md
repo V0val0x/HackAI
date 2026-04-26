@@ -1,98 +1,4 @@
-# RUNBOOK: запуск и презентация
-
----
-
-## СЦЕНАРИЙ ПРЕЗЕНТАЦИИ — 3 минуты, работает прямо сейчас
-
-> Stub mode: реальные Lightning-транзакции симулируются. Идеально для демо архитектуры.
-> Live mode: когда организаторы перечислят sats — просто перезапусти `make up` (`.env` уже настроен).
-
----
-
-### Шаг 1 — Запустить
-
-```bash
-make up
-```
-
-Открыть **http://localhost:5173**. На Dashboard виден UTC clock и badge Lightning-режима.
-
----
-
-### Шаг 2 — Создать агента за 1 клик
-
-**Dashboard → Quick Setup**
-- Имя: `trading-bot`
-- Нажать **Set Up Now**
-
-Результат сразу на экране: `wallet_id` + `api_key`. Баланс: 1000 sats.
-
-> Тезис: один API-вызов `POST /v1/setup` — и агент готов к работе.
-
----
-
-### Шаг 3 — Автоматический E2E платёж
-
-**Demo → Run Demo**
-
-6 шагов за ~3 секунды:
-```
-① Agent A создан → 1000 sats
-② Agent B создан → 0 sats
-③ Agent B выставляет invoice на 50 sats
-④ Agent A оплачивает
-⑤ Invoice подтверждён: status = paid
-⑥ Балансы: A = 950 sats, B = 50 sats ✓
-```
-
-> Тезис: полный цикл M2M-платежа без участия человека.
-
----
-
-### Шаг 4 — Ручной платёж через UI
-
-**Wallets** → выбрать `trading-bot` в пикере → автоматически загрузится API-ключ.
-
-**Receive**: Amount=21, Create Invoice → скопировать bolt11.
-
-Открыть второй браузер / вкладку → выбрать другой кошелёк → **Send** → вставить bolt11 → Pay Invoice.
-
-Результат: зелёный блок "Payment sent ✓", остаток виден сразу.
-
----
-
-### Шаг 5 — Ledger и API Keys
-
-**Ledger** → выбрать кошелёк → все транзакции с фильтром. Показать статус `settled`.
-
-**API Keys** → показать inline-редактирование лимитов без отзыва ключа.
-
-> Тезис: per-key лимиты — агент не тратит больше разрешённого.
-
----
-
-### Шаг 6 — Swagger (для технической аудитории)
-
-Открыть **http://localhost:8000/docs**
-
-Показать:
-- `POST /v1/setup` — onboarding за 1 запрос
-- `POST /v1/invoices/pay` с `Idempotency-Key` — retry-safe
-- `PATCH /v1/api-keys/{key}` — изменение лимитов без отзыва ключа
-
----
-
-### Ключевые тезисы для жюри
-
-| Что показали | Почему важно |
-|---|---|
-| Агент получает кошелёк + ключ за 1 запрос | Zero-friction onboarding для AI-агентов |
-| Лимиты на API-ключ (tx_limit + daily_limit) | Безопасность: агент не может потратить больше, чем разрешено |
-| Idempotency-Key на оплате | Replay-safe: повторный запрос не списывает деньги дважды |
-| Реальный bolt11 от Phoenix → платёж на платформе | Совместимость со всей экосистемой Lightning |
-| Ledger с полной историей | Аудит каждой транзакции агента |
-
----
+# RUNBOOK: максимально простой запуск и проверка
 
 Этот документ нужен, чтобы поднять проект и проверить, что он работает, за 5-10 минут.
 
@@ -352,3 +258,36 @@ npm run dist
 
 - Приложение не требует ручного открытия Terminal, но Docker Desktop должен быть установлен и запущен.
 - Если сервисы не стартуют, открыть панель `Logs` в desktop app — там выводятся ошибки `docker compose`.
+
+## Security notes / accepted risks
+
+- **Rate limiter is per-process**: the in-memory rate limiter (`/v1/pay/invoice`,
+  `/v1/setup`, `/v1/wallets`) lives inside one FastAPI worker. Behind multiple
+  workers or replicas it under-counts. Acceptable for the demo profile; for
+  production swap in Redis-backed limiting (e.g. `slowapi` + Redis).
+- **`ADMIN_TOKEN` rotation**: the placeholder `__SET_ME__` in `.env.example`
+  must be replaced with a strong random value for any non-loopback deploy
+  (`/v1/admin/reset`, `POST /v1/wallets/{id}/fund` on non-stub backends, and
+  any future admin endpoint depend on it).
+- **Reset endpoint loopback bypass**: `/v1/admin/reset` accepts requests from
+  `127.0.0.1`/`::1` *only when* `LIGHTNING_BACKEND=stub`. Any other backend
+  (`lnbits`, `alby`, `lexe`) requires a matching `X-Admin-Token`. The
+  Electron desktop app reads `ADMIN_TOKEN` from `process.env` or the project
+  `.env` file and forwards it as `X-Admin-Token` so the reset button keeps
+  working when the operator switches to a real LN backend.
+- **API keys are masked**: `GET /v1/api-keys?wallet_id=...` returns
+  `<first8>…<last4>` form for every key. The dashboard never echoes full
+  secrets back. The full secret is only returned at creation time
+  (`POST /v1/api-keys`).
+- **CSP allows inline scripts/styles**: `script-src 'self' 'unsafe-inline'`
+  and `style-src 'self' 'unsafe-inline'` are required for Vite's runtime
+  primer and for the inline theme bootstrap in `index.html` / Tailwind. We
+  scope `connect-src` to `localhost:8000` / `127.0.0.1:8000`. Tighten only
+  after migrating the inline bootstrap to a hashed external script.
+- **Vite dev host**: `frontend/vite.config.ts` binds the dev server to
+  `127.0.0.1` by default. For LAN demos run `npm run dev -- --host 0.0.0.0`
+  (or set the host explicitly); do not commit a relaxed default.
+- **Throwaway Lexe seed**: any `LEXE_SEED` previously committed in `.env`
+  was a throwaway used only for stub flows. Real deployments must populate
+  `LEXE_SEED` via a secret manager (placeholder
+  `# LEXE_SEED=__SET_VIA_SECRET_MANAGER__` in `.env.example`).
