@@ -4,7 +4,14 @@
 
 ## 1) Самый простой путь (рекомендуется)
 
-Запуск из корня репозитория:
+Перед **первым** запуском из корня репозитория задайте секреты в `.env` (файл в git не попадает):
+
+```bash
+cp .env.example .env
+# Отредактируйте .env:обязателен POSTGRES_PASSWORD; ADMIN_TOKEN — по желанию (для non-local)
+```
+
+Дальше:
 
 ```bash
 make up
@@ -265,10 +272,10 @@ npm run dist
   `/v1/setup`, `/v1/wallets`) lives inside one FastAPI worker. Behind multiple
   workers or replicas it under-counts. Acceptable for the demo profile; for
   production swap in Redis-backed limiting (e.g. `slowapi` + Redis).
-- **`ADMIN_TOKEN` rotation**: the placeholder `__SET_ME__` in `.env.example`
-  must be replaced with a strong random value for any non-loopback deploy
-  (`/v1/admin/reset`, `POST /v1/wallets/{id}/fund` on non-stub backends, and
-  any future admin endpoint depend on it).
+- **`ADMIN_TOKEN` rotation**: for any non-loopback deploy, set a strong random
+  `ADMIN_TOKEN` in your local `.env` (the template leaves it empty; never
+  commit the filled file) — `/v1/admin/reset`, `POST /v1/wallets/{id}/fund` on
+  non-stub backends, and future admin endpoints require it in those modes.
 - **Reset endpoint loopback bypass**: `/v1/admin/reset` accepts requests from
   `127.0.0.1`/`::1` *only when* `LIGHTNING_BACKEND=stub`. Any other backend
   (`lnbits`, `alby`, `lexe`) requires a matching `X-Admin-Token`. The

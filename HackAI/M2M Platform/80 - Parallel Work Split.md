@@ -90,13 +90,13 @@ services:
     environment:
       POSTGRES_DB: m2m
       POSTGRES_USER: m2m
-      POSTGRES_PASSWORD: m2m
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
     ports: ["5432:5432"]
 
   backend:
     build: ./m2m-backend
     environment:
-      DATABASE_URL: postgresql://m2m:m2m@db:5432/m2m
+      DATABASE_URL: postgresql://m2m:${POSTGRES_PASSWORD}@db:5432/m2m
     ports: ["8000:8000"]
     depends_on: [db]
 

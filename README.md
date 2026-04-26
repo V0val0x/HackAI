@@ -124,7 +124,11 @@ The active backend is reported live at `GET /health` and shown on the dashboard 
 
 ### Option 1 — recommended (one command)
 
+First time: copy the env template and set a database password in `.env` (this file is gitignored).
+
 ```bash
+cp .env.example .env
+# edit .env: set POSTGRES_PASSWORD (and optional ADMIN_TOKEN for non-local)
 make up
 ```
 
