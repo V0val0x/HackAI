@@ -187,21 +187,40 @@ def test_get_invoice_not_found_returns_404() -> None:
 
 def test_list_api_keys_by_wallet_id() -> None:
     wallet = _make_wallet("owner-list")
-    _make_key(wallet["wallet_id"], tx=100, daily=1000)
+    k1 = _make_key(wallet["wallet_id"], tx=100, daily=1000)
     _make_key(wallet["wallet_id"], tx=200, daily=2000)
 
-    resp = client.get(f"/v1/api-keys?wallet_id={wallet['wallet_id']}")
+    resp = client.get(
+        f"/v1/api-keys?wallet_id={wallet['wallet_id']}",
+        headers={"X-API-Key": k1["api_key"]},
+    )
     assert resp.status_code == 200
     keys = resp.json()
     assert len(keys) == 2
     assert all(k["wallet_id"] == wallet["wallet_id"] for k in keys)
-    assert all("api_key" in k for k in keys)
+    # Phase 3: keys are masked, never echoed back in full.
+    assert all("…" in k["api_key"] for k in keys)
+    assert all(not k["api_key"].endswith("…") for k in keys)
 
 
-def test_list_api_keys_unknown_wallet_returns_empty_list() -> None:
-    resp = client.get("/v1/api-keys?wallet_id=wal_nonexistent")
-    assert resp.status_code == 200
-    assert resp.json() == []
+def test_list_api_keys_requires_x_api_key() -> None:
+    wallet = _make_wallet("owner-noauth")
+    _make_key(wallet["wallet_id"])
+    resp = client.get(f"/v1/api-keys?wallet_id={wallet['wallet_id']}")
+    assert resp.status_code == 401
+
+
+def test_list_api_keys_rejects_other_wallets_key() -> None:
+    w1 = _make_wallet("owner-self")
+    w2 = _make_wallet("owner-other")
+    _make_key(w1["wallet_id"])
+    other = _make_key(w2["wallet_id"])
+
+    resp = client.get(
+        f"/v1/api-keys?wallet_id={w1['wallet_id']}",
+        headers={"X-API-Key": other["api_key"]},
+    )
+    assert resp.status_code == 401
 
 
 # ─── DELETE /v1/api-keys/{key} ───────────────────────────────────────────────

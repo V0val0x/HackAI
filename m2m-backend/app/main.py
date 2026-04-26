@@ -114,7 +114,12 @@ def health() -> dict:
 
 
 @app.post("/v1/wallets")
-def create_wallet(req: CreateWalletRequest, db: Session = Depends(get_db)) -> dict:
+def create_wallet(
+    req: CreateWalletRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+) -> dict:
+    _enforce_ip_rate_limit(request)
     wallet_id = f"wal_{uuid.uuid4().hex[:12]}"
     wallet = WalletModel(wallet_id=wallet_id, owner_id=req.owner_id, balance_sats=0)
     db.add(wallet)
@@ -123,7 +128,19 @@ def create_wallet(req: CreateWalletRequest, db: Session = Depends(get_db)) -> di
 
 
 @app.post("/v1/wallets/{wallet_id}/fund")
-def fund_wallet(wallet_id: str, req: FundWalletRequest, db: Session = Depends(get_db)) -> dict:
+def fund_wallet(
+    wallet_id: str,
+    req: FundWalletRequest,
+    x_admin_token: str = Header(default="", alias="X-Admin-Token"),
+    db: Session = Depends(get_db),
+) -> dict:
+    backend = os.environ.get("LIGHTNING_BACKEND", "stub").lower()
+    if backend != "stub":
+        expected = os.environ.get("ADMIN_TOKEN", "")
+        if not expected:
+            raise HTTPException(status_code=401, detail="ADMIN_TOKEN not configured")
+        if not x_admin_token or not secrets.compare_digest(x_admin_token, expected):
+            raise HTTPException(status_code=401, detail="invalid admin token")
     wallet = db.get(WalletModel, wallet_id)
     if not wallet:
         raise HTTPException(status_code=404, detail="wallet not found")
@@ -201,7 +218,12 @@ def admin_reset(
 
 
 @app.post("/v1/setup", status_code=201)
-def quick_setup(req: SetupRequest, db: Session = Depends(get_db)) -> dict:
+def quick_setup(
+    req: SetupRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+) -> dict:
+    _enforce_ip_rate_limit(request)
     wallet_id = f"wal_{uuid.uuid4().hex[:12]}"
     wallet = WalletModel(wallet_id=wallet_id, owner_id=req.owner_id, balance_sats=req.fund_sats)
     db.add(wallet)
@@ -339,11 +361,20 @@ def pay_invoice(
 
 
 @app.get("/v1/api-keys")
-def list_api_keys(wallet_id: str = Query(...), db: Session = Depends(get_db)) -> list:
+def list_api_keys(
+    wallet_id: str = Query(...),
+    x_api_key: str = Header(default="", alias="X-API-Key"),
+    db: Session = Depends(get_db),
+) -> list:
+    if not x_api_key:
+        raise HTTPException(status_code=401, detail="X-API-Key required")
+    caller = db.get(ApiKeyModel, x_api_key)
+    if not caller or caller.wallet_id != wallet_id:
+        raise HTTPException(status_code=401, detail="X-API-Key does not authorize this wallet")
     keys = db.query(ApiKeyModel).filter(ApiKeyModel.wallet_id == wallet_id).all()
     return [
         {
-            "api_key": k.key,
+            "api_key": _mask_api_key(k.key),
             "wallet_id": k.wallet_id,
             "tx_limit_sats": k.tx_limit_sats,
             "daily_limit_sats": k.daily_limit_sats,
@@ -587,6 +618,22 @@ def _cleanup_idempotency_records(db: Session) -> None:
     cutoff = datetime.now(timezone.utc) - timedelta(seconds=IDEMPOTENCY_TTL_SECONDS)
     db.query(IdempotencyModel).filter(IdempotencyModel.created_at < cutoff).delete()
     db.commit()
+
+
+def _mask_api_key(key: str) -> str:
+    """Return a non-reversible preview of an API key (`sk_m2m_AB…XYZ4`)."""
+    if len(key) <= 12:
+        return key
+    return f"{key[:8]}…{key[-4:]}"
+
+
+def _enforce_ip_rate_limit(request: Request) -> None:
+    """Per-IP throttle that reuses _enforce_rate_limit; cap is the same
+    RATE_LIMIT_PER_MINUTE so the demo flow stays smooth but bulk-creating
+    wallets/setups from a single IP gets shut down before it becomes abuse."""
+    client = request.client
+    host = client.host if client else "unknown"
+    _enforce_rate_limit(f"ip:{host}")
 
 
 def _enforce_rate_limit(api_key: str) -> None:

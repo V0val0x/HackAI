@@ -309,3 +309,58 @@ def test_admin_reset_any_host_with_bad_token(monkeypatch) -> None:
     resp = client.post("/v1/admin/reset", headers={"X-Admin-Token": "nope"})
     assert resp.status_code == 401
 
+# ─── Phase 3: fund admin gate ────────────────────────────────────────────────
+
+def test_fund_wallet_stub_no_token_ok(monkeypatch) -> None:
+    monkeypatch.setenv("LIGHTNING_BACKEND", "stub")
+    w = client.post("/v1/wallets", json={"owner_id": "fund-stub"}).json()
+    resp = client.post(f"/v1/wallets/{w['wallet_id']}/fund", json={"amount_sats": 100})
+    assert resp.status_code == 200
+
+
+def test_fund_wallet_lnbits_requires_admin_token(monkeypatch) -> None:
+    monkeypatch.setenv("LIGHTNING_BACKEND", "lnbits")
+    monkeypatch.setenv("ADMIN_TOKEN", "release-secret")
+    w = client.post("/v1/wallets", json={"owner_id": "fund-real"}).json()
+
+    resp = client.post(f"/v1/wallets/{w['wallet_id']}/fund", json={"amount_sats": 100})
+    assert resp.status_code == 401
+
+    resp = client.post(
+        f"/v1/wallets/{w['wallet_id']}/fund",
+        headers={"X-Admin-Token": "release-secret"},
+        json={"amount_sats": 100},
+    )
+    assert resp.status_code == 200
+
+
+# ─── Phase 3: per-IP rate limit on /v1/setup and /v1/wallets ───────────────
+
+def test_create_wallet_per_ip_rate_limit() -> None:
+    from app.main import rate_limit_windows, RATE_LIMIT_PER_MINUTE
+    rate_limit_windows.clear()
+    last_status = None
+    rejected_at = None
+    for i in range(RATE_LIMIT_PER_MINUTE + 5):
+        resp = client.post("/v1/wallets", json={"owner_id": f"ip-spam-{i}"})
+        last_status = resp.status_code
+        if resp.status_code == 429:
+            rejected_at = i
+            break
+    assert rejected_at is not None, "expected 429 after exceeding RATE_LIMIT_PER_MINUTE"
+    assert rejected_at >= RATE_LIMIT_PER_MINUTE
+    rate_limit_windows.clear()
+
+
+def test_setup_per_ip_rate_limit_independent_of_wallets() -> None:
+    from app.main import rate_limit_windows, RATE_LIMIT_PER_MINUTE
+    rate_limit_windows.clear()
+    rejected_at = None
+    for i in range(RATE_LIMIT_PER_MINUTE + 5):
+        resp = client.post("/v1/setup", json={"owner_id": f"setup-spam-{i}"})
+        if resp.status_code == 429:
+            rejected_at = i
+            break
+    assert rejected_at is not None
+    rate_limit_windows.clear()
+
