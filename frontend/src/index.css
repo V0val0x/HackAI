@@ -4,7 +4,8 @@
 
 /* ─── LEDGER ZERO — Phosphor Terminal Design System ─────────────────────── */
 
-:root {
+:root,
+[data-theme-mode="dark"] {
   --signal-bg:             #050508;
   --signal-surface:        #09090F;
   --signal-surface-strong: #0F1019;
@@ -20,6 +21,36 @@
   --signal-danger-text:    #FF8088;
   --signal-success-bg:     rgba(0, 232, 122, 0.08);
   --signal-success-text:   #00E87A;
+  --signal-primary-fg:     #050508;
+  --signal-masthead-bg:    rgba(5, 5, 8, 0.92);
+  --signal-row-hover:      rgba(0, 232, 122, 0.02);
+  --signal-row-divider:    rgba(255, 255, 255, 0.03);
+  --signal-panel-accent:   rgba(0, 232, 122, 0.12);
+  --signal-panel-accent-strong: rgba(0, 232, 122, 0.28);
+}
+
+[data-theme-mode="light"] {
+  --signal-bg:             #F5F4EE;
+  --signal-surface:        #FFFFFF;
+  --signal-surface-strong: #ECEAE1;
+  --signal-border:         rgba(0, 0, 0, 0.08);
+  --signal-border-bright:  rgba(0, 0, 0, 0.18);
+  --signal-text:           #1B1F26;
+  --signal-muted:          #5C6473;
+  --signal-accent:         #047857;
+  --signal-accent-dim:     rgba(4, 120, 87, 0.10);
+  --signal-accent-border:  rgba(4, 120, 87, 0.28);
+  --signal-danger-bg:      rgba(185, 28, 28, 0.08);
+  --signal-danger-border:  rgba(185, 28, 28, 0.22);
+  --signal-danger-text:    #B91C1C;
+  --signal-success-bg:     rgba(4, 120, 87, 0.10);
+  --signal-success-text:   #047857;
+  --signal-primary-fg:     #FFFFFF;
+  --signal-masthead-bg:    rgba(245, 244, 238, 0.92);
+  --signal-row-hover:      rgba(4, 120, 87, 0.04);
+  --signal-row-divider:    rgba(0, 0, 0, 0.04);
+  --signal-panel-accent:   rgba(4, 120, 87, 0.18);
+  --signal-panel-accent-strong: rgba(4, 120, 87, 0.36);
 }
 
 /* ─── Base ───────────────────────────────────────────────────────────────── */
@@ -44,7 +75,10 @@ body {
   color: var(--signal-text);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  /* subtle scanline texture */
+}
+
+[data-theme-mode="dark"] body {
+  /* subtle scanline texture, dark mode only */
   background-image: repeating-linear-gradient(
     0deg,
     transparent,
@@ -67,7 +101,7 @@ body {
   position: sticky;
   top: 0;
   z-index: 50;
-  background: rgba(5, 5, 8, 0.92);
+  background: var(--signal-masthead-bg);
   border-bottom: 1px solid var(--signal-border);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
@@ -116,7 +150,7 @@ body {
 
 .signal-panel {
   border: 1px solid var(--signal-border);
-  border-left: 2px solid rgba(0, 232, 122, 0.12);
+  border-left: 2px solid var(--signal-panel-accent);
   background: var(--signal-surface);
   border-radius: 3px;
   transition: border-color 180ms ease;
@@ -124,7 +158,7 @@ body {
 
 .signal-panel:hover {
   border-color: var(--signal-border-bright);
-  border-left-color: rgba(0, 232, 122, 0.28);
+  border-left-color: var(--signal-panel-accent-strong);
 }
 
 /* ─── Typography ─────────────────────────────────────────────────────────── */
@@ -159,7 +193,7 @@ body {
 }
 
 select.signal-input option {
-  background: #0F1019;
+  background: var(--signal-surface-strong);
   color: var(--signal-text);
 }
 
@@ -174,14 +208,14 @@ select.signal-input option {
   border-radius: 3px;
   border: 1px solid var(--signal-accent);
   background: var(--signal-accent);
-  color: #050508;
+  color: var(--signal-primary-fg);
   cursor: pointer;
   transition: filter 150ms ease, box-shadow 150ms ease, transform 100ms ease;
 }
 
 .signal-btn-primary:hover:not(:disabled) {
   filter: brightness(1.08);
-  box-shadow: 0 0 20px rgba(0, 232, 122, 0.25);
+  box-shadow: 0 0 20px var(--signal-accent-dim);
 }
 
 .signal-btn-primary:active:not(:disabled) {
@@ -312,7 +346,7 @@ th {
 
 td {
   font-size: 12px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+  border-bottom: 1px solid var(--signal-row-divider);
   color: var(--signal-text);
 }
 
@@ -321,5 +355,5 @@ tr:last-child td {
 }
 
 tr:hover td {
-  background: rgba(0, 232, 122, 0.02);
+  background: var(--signal-row-hover);
 }

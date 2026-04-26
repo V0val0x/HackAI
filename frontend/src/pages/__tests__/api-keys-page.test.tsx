@@ -8,7 +8,8 @@ vi.mock("../../api/client", () => ({
   listApiKeys: vi.fn(),
   revokeApiKey: vi.fn(),
   listWallets: vi.fn(),
-  updateApiKeyLimits: vi.fn()
+  updateApiKeyLimits: vi.fn(),
+  getHealth: vi.fn().mockResolvedValue({ status: "ok", lightning_backend: "stub" })
 }));
 
 describe("ApiKeysPage", () => {

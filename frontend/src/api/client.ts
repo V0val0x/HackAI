@@ -146,12 +146,16 @@ export async function listApiKeys(walletId: string): Promise<ApiKeyRecord[]> {
 }
 
 export async function revokeApiKey(apiKey: string): Promise<{ revoked: boolean }> {
-  return request<{ revoked: boolean }>(`/v1/api-keys/${encodeURIComponent(apiKey)}`, { method: "DELETE" });
+  return request<{ revoked: boolean }>(`/v1/api-keys/${encodeURIComponent(apiKey)}`, {
+    method: "DELETE",
+    headers: { "X-API-Key": apiKey },
+  });
 }
 
 export async function updateApiKeyLimits(apiKey: string, input: UpdateApiKeyLimitsInput): Promise<ApiKeyRecord> {
   return request<ApiKeyRecord>(`/v1/api-keys/${encodeURIComponent(apiKey)}`, {
     method: "PATCH",
+    headers: { "X-API-Key": apiKey },
     body: JSON.stringify(input)
   });
 }

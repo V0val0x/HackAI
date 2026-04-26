@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { getLedger, type LedgerEntry } from "../api/client";
 import { WalletPicker } from "../components/WalletPicker";
@@ -25,34 +25,33 @@ export function LedgerPage() {
     void load(searchParams.get("wallet_id") ?? undefined);
   }, [searchParams]);
 
+  const submitFilter = (event: FormEvent) => {
+    event.preventDefault();
+    const next = new URLSearchParams(searchParams);
+    if (walletFilter.trim()) {
+      const nextWalletId = walletFilter.trim();
+      next.set("wallet_id", nextWalletId);
+      setActiveWalletId(nextWalletId);
+    } else {
+      next.delete("wallet_id");
+    }
+    setSearchParams(next);
+  };
+
   return (
     <section className="space-y-6">
       <h1 className="signal-section-title text-2xl font-semibold">Ledger</h1>
 
-      <div className="signal-panel flex gap-2 rounded-xl p-4">
+      <form onSubmit={submitFilter} className="signal-panel flex gap-2 rounded-xl p-4">
         <WalletPicker
           value={walletFilter}
-          onChange={(id) => {
-            setWalletFilter(id);
-            const next = new URLSearchParams(searchParams);
-            if (id) { next.set("wallet_id", id); setActiveWalletId(id); }
-            else next.delete("wallet_id");
-            setSearchParams(next);
-          }}
+          onChange={setWalletFilter}
           className="signal-input w-80 px-3 py-2 text-sm"
         />
-        {walletFilter && (
-          <button
-            type="button"
-            onClick={() => void load(walletFilter)}
-            className="signal-btn-secondary px-3 py-2 text-sm"
-          >
-            Refresh
-          </button>
-        )}
-      </div>
+        <button className="signal-btn-primary px-4 py-2 text-sm">Apply</button>
+      </form>
 
-      {error ? <p className="signal-alert-error rounded-md p-3 text-sm">{error}</p> : null}
+      {error ? <p className="text-xs text-amber-500">Last refresh failed - {error}</p> : null}
 
       <div className="signal-panel overflow-hidden rounded-xl">
         <table className="w-full text-left text-sm">
