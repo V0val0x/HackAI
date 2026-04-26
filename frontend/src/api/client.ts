@@ -65,6 +65,11 @@ export type UpdateApiKeyLimitsInput = {
   daily_limit_sats?: number;
 };
 
+export type HealthResponse = {
+  status: string;
+  lightning_backend: string;
+};
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
     ...init,
@@ -78,6 +83,16 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw new Error(body || `Request failed: ${response.status}`);
   }
   return (await response.json()) as T;
+}
+
+export async function getHealth(): Promise<HealthResponse> {
+  return request<HealthResponse>("/health");
+}
+
+export async function resetDemoData(): Promise<{ reset: boolean; cleared: Record<string, number> }> {
+  return request<{ reset: boolean; cleared: Record<string, number> }>("/v1/admin/reset", {
+    method: "POST"
+  });
 }
 
 export async function createWallet(ownerId: string): Promise<Wallet> {

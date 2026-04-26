@@ -6,7 +6,10 @@ import { createWallet, listWallets } from "../../api/client";
 vi.mock("../../api/client", () => ({
   createWallet: vi.fn(),
   fundWallet: vi.fn(),
-  listWallets: vi.fn()
+  listWallets: vi.fn(),
+  listApiKeys: vi.fn().mockResolvedValue([]),
+  createInvoice: vi.fn(),
+  payInvoice: vi.fn()
 }));
 
 describe("WalletsPage", () => {

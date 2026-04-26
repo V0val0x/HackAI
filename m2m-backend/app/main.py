@@ -49,16 +49,20 @@ app.add_middleware(
 
 
 def _build_lightning_adapter() -> LightningAdapter:
+    import logging
     backend = os.environ.get("LIGHTNING_BACKEND", "stub").lower()
-    if backend == "lnbits":
-        from app.lightning.lnbits import LNBitsAdapter  # noqa: PLC0415
-        return LNBitsAdapter()
-    if backend == "alby":
-        from app.lightning.alby import AlbyAdapter  # noqa: PLC0415
-        return AlbyAdapter()
-    if backend == "lexe":
-        from app.lightning.lexe import LexeAdapter  # noqa: PLC0415
-        return LexeAdapter()
+    try:
+        if backend == "lnbits":
+            from app.lightning.lnbits import LNBitsAdapter  # noqa: PLC0415
+            return LNBitsAdapter()
+        if backend == "alby":
+            from app.lightning.alby import AlbyAdapter  # noqa: PLC0415
+            return AlbyAdapter()
+        if backend == "lexe":
+            from app.lightning.lexe import LexeAdapter  # noqa: PLC0415
+            return LexeAdapter()
+    except Exception as exc:  # noqa: BLE001
+        logging.warning("Lightning adapter '%s' failed to initialise (%s) — falling back to stub", backend, exc)
     return StubAdapter()
 
 

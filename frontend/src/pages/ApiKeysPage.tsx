@@ -1,14 +1,16 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
-import { createApiKey, listApiKeys, revokeApiKey, updateApiKeyLimits, type ApiKeyRecord } from "../api/client";
+import { createApiKey, getHealth, listApiKeys, revokeApiKey, updateApiKeyLimits, type ApiKeyRecord } from "../api/client";
 import { WalletPicker } from "../components/WalletPicker";
 import { useWalletContext } from "../hooks/useWalletContext";
 
 type ApiKeysMode = "create" | "load" | null;
 
+const REAL_BACKENDS = new Set(["lnbits", "alby", "lexe"]);
+
 export function ApiKeysPage() {
   const { activeWalletId, setActiveWalletId, setActiveApiKey } = useWalletContext();
-  const lightningMode = (import.meta.env.VITE_LIGHTNING_BACKEND ?? "stub").toString().toLowerCase();
-  const isLiveMode = lightningMode === "lnbits";
+  const [lightningBackend, setLightningBackend] = useState<string | null>(null);
+  const isLiveMode = lightningBackend ? REAL_BACKENDS.has(lightningBackend.toLowerCase()) : false;
   const panelRef = useRef<HTMLDivElement | null>(null);
   const [walletId, setWalletId] = useState(activeWalletId);
   const [txLimit, setTxLimit] = useState("200");
@@ -20,6 +22,20 @@ export function ApiKeysPage() {
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [editTxLimit, setEditTxLimit] = useState("");
   const [editDailyLimit, setEditDailyLimit] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    void getHealth()
+      .then((h) => {
+        if (!cancelled) setLightningBackend(h.lightning_backend ?? null);
+      })
+      .catch(() => {
+        /* leave backend null - UI shows neutral state */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (!mode) return;
@@ -125,7 +141,9 @@ export function ApiKeysPage() {
           Create separate API keys per wallet and keep conservative limits (`tx_limit_sats`, `daily_limit_sats`).
         </p>
         {isLiveMode ? (
-          <p className="mt-1 text-amber-600">Live LNBits mode: actions can affect real funds.</p>
+          <p className="mt-1 text-amber-600">
+            Live {(lightningBackend ?? "").toLowerCase()} mode: actions can affect real funds.
+          </p>
         ) : null}
       </div>
 

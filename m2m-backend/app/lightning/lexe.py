@@ -24,15 +24,21 @@ class LexeAdapter(LightningAdapter):
         network = os.environ.get("LEXE_NETWORK", "mainnet")
 
         seed = RootSeed.from_mnemonic(mnemonic)
-        creds = Credentials.from_root_seed(seed)
+        self._creds = Credentials.from_root_seed(seed)
         config = WalletConfig.testnet3() if network == "testnet3" else WalletConfig.mainnet()
 
-        self._wallet = LexeWallet.load_or_fresh(config, creds)
-        self._wallet.provision(creds)
+        self._wallet = LexeWallet.load_or_fresh(config, self._creds)
+        self._provisioned = False
+
+    def _ensure_provisioned(self) -> None:
+        if not self._provisioned:
+            self._wallet.provision(self._creds)
+            self._provisioned = True
 
     def pay_invoice(self, bolt11: str, amount_sats: int) -> PaymentResult:
         from lexe import PaymentStatus  # type: ignore[import]
 
+        self._ensure_provisioned()
         resp = self._wallet.pay_invoice(invoice=bolt11)
         payment = self._wallet.wait_for_payment(resp.index, timeout_secs=60)
 
