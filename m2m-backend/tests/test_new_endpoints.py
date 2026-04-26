@@ -212,7 +212,7 @@ def test_revoke_api_key_prevents_future_payments() -> None:
     key = _make_key(wallet["wallet_id"])
     api_key = key["api_key"]
 
-    revoke_resp = client.delete(f"/v1/api-keys/{api_key}")
+    revoke_resp = client.delete(f"/v1/api-keys/{api_key}", headers={"X-API-Key": api_key})
     assert revoke_resp.status_code == 200
     assert revoke_resp.json()["revoked"] is True
 
@@ -235,6 +235,7 @@ def test_update_api_key_limits_full_success() -> None:
 
     resp = client.patch(
         f"/v1/api-keys/{key['api_key']}",
+        headers={"X-API-Key": key["api_key"]},
         json={"tx_limit_sats": 250, "daily_limit_sats": 1800},
     )
     assert resp.status_code == 200
@@ -249,6 +250,7 @@ def test_update_api_key_limits_partial_success() -> None:
 
     resp = client.patch(
         f"/v1/api-keys/{key['api_key']}",
+        headers={"X-API-Key": key["api_key"]},
         json={"tx_limit_sats": 300},
     )
     assert resp.status_code == 200
@@ -271,6 +273,7 @@ def test_update_api_key_limits_empty_payload_returns_400() -> None:
 
     resp = client.patch(
         f"/v1/api-keys/{key['api_key']}",
+        headers={"X-API-Key": key["api_key"]},
         json={},
     )
     assert resp.status_code == 400
@@ -319,3 +322,44 @@ def test_ledger_no_filter_returns_all() -> None:
 
     resp = client.get("/v1/ledger")
     assert len(resp.json()) >= 3
+
+
+# ─── POST /v1/admin/reset ────────────────────────────────────────────────────
+
+def test_admin_reset_clears_all_demo_data(monkeypatch) -> None:
+    monkeypatch.setenv("ADMIN_TOKEN", "test-reset-token")
+    setup_resp = client.post(
+        "/v1/setup",
+        json={"owner_id": "to-be-wiped", "fund_sats": 200},
+    )
+    body = setup_resp.json()
+    api_key = body["api_key"]
+
+    invoice_resp = client.post(
+        "/v1/invoices",
+        headers={"X-API-Key": api_key},
+        json={"amount_sats": 50, "description": "demo"},
+    )
+    bolt11 = invoice_resp.json()["bolt11"]
+
+    client.post(
+        "/v1/invoices/pay",
+        headers={"X-API-Key": api_key, "Idempotency-Key": "wipe-test"},
+        json={"invoice": bolt11, "amount_sats": 50, "merchant_agent_id": "merchant"},
+    )
+
+    assert client.get("/v1/wallets").json() != []
+    assert client.get("/v1/ledger").json() != []
+
+    reset_resp = client.post("/v1/admin/reset", headers={"X-Admin-Token": "test-reset-token"})
+    assert reset_resp.status_code == 200
+    payload = reset_resp.json()
+    assert payload["reset"] is True
+    cleared = payload["cleared"]
+    assert cleared["wallets"] >= 1
+    assert cleared["api_keys"] >= 1
+    assert cleared["invoices"] >= 1
+    assert cleared["ledger"] >= 1
+
+    assert client.get("/v1/wallets").json() == []
+    assert client.get("/v1/ledger").json() == []

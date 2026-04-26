@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import html
 import json
 import os
 import secrets
@@ -27,6 +28,7 @@ from app.models import Wallet as WalletModel
 
 IDEMPOTENCY_TTL_SECONDS = 3600
 RATE_LIMIT_PER_MINUTE = 30
+RATE_LIMIT_MAX_KEYS = 10_000
 
 lock = threading.Lock()
 rate_limit_windows: Dict[str, Deque[datetime]] = {}
@@ -49,20 +51,16 @@ app.add_middleware(
 
 
 def _build_lightning_adapter() -> LightningAdapter:
-    import logging
     backend = os.environ.get("LIGHTNING_BACKEND", "stub").lower()
-    try:
-        if backend == "lnbits":
-            from app.lightning.lnbits import LNBitsAdapter  # noqa: PLC0415
-            return LNBitsAdapter()
-        if backend == "alby":
-            from app.lightning.alby import AlbyAdapter  # noqa: PLC0415
-            return AlbyAdapter()
-        if backend == "lexe":
-            from app.lightning.lexe import LexeAdapter  # noqa: PLC0415
-            return LexeAdapter()
-    except Exception as exc:  # noqa: BLE001
-        logging.warning("Lightning adapter '%s' failed to initialise (%s) — falling back to stub", backend, exc)
+    if backend == "lnbits":
+        from app.lightning.lnbits import LNBitsAdapter  # noqa: PLC0415
+        return LNBitsAdapter()
+    if backend == "alby":
+        from app.lightning.alby import AlbyAdapter  # noqa: PLC0415
+        return AlbyAdapter()
+    if backend == "lexe":
+        from app.lightning.lexe import LexeAdapter  # noqa: PLC0415
+        return LexeAdapter()
     return StubAdapter()
 
 
@@ -70,7 +68,7 @@ lightning: LightningAdapter = _build_lightning_adapter()
 
 
 class CreateWalletRequest(BaseModel):
-    owner_id: str = Field(min_length=1)
+    owner_id: str = Field(min_length=1, max_length=128)
 
 
 class FundWalletRequest(BaseModel):
@@ -89,9 +87,9 @@ class UpdateApiKeyRequest(BaseModel):
 
 
 class PayInvoiceRequest(BaseModel):
-    invoice: str = Field(min_length=4)
+    invoice: str = Field(min_length=4, max_length=2048)
     amount_sats: int = Field(gt=0)
-    merchant_agent_id: str = Field(min_length=1)
+    merchant_agent_id: str = Field(min_length=1, max_length=128)
 
 
 class CreateInvoiceRequest(BaseModel):
@@ -101,7 +99,7 @@ class CreateInvoiceRequest(BaseModel):
 
 
 class SetupRequest(BaseModel):
-    owner_id: str = Field(min_length=1)
+    owner_id: str = Field(min_length=1, max_length=128)
     fund_sats: int = Field(default=1000, ge=0)
     tx_limit_sats: int = Field(default=500, gt=0)
     daily_limit_sats: int = Field(default=2000, gt=0)
@@ -155,6 +153,29 @@ def list_wallets(db: Session = Depends(get_db)) -> list:
         {"wallet_id": w.wallet_id, "owner_id": w.owner_id, "balance_sats": w.balance_sats}
         for w in wallets
     ]
+
+
+@app.post("/v1/admin/reset")
+def admin_reset(
+    x_admin_token: str = Header(default="", alias="X-Admin-Token"),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Wipe all demo data. Requires X-Admin-Token header matching ADMIN_TOKEN env var."""
+    expected = os.environ.get("ADMIN_TOKEN", "")
+    if not expected:
+        raise HTTPException(status_code=401, detail="ADMIN_TOKEN not configured")
+    if not secrets.compare_digest(x_admin_token, expected):
+        raise HTTPException(status_code=403, detail="invalid admin token")
+    cleared = {
+        "ledger": db.query(LedgerModel).delete(),
+        "invoices": db.query(InvoiceModel).delete(),
+        "idempotency": db.query(IdempotencyModel).delete(),
+        "api_keys": db.query(ApiKeyModel).delete(),
+        "wallets": db.query(WalletModel).delete(),
+    }
+    db.commit()
+    rate_limit_windows.clear()
+    return {"reset": True, "cleared": {k: int(v or 0) for k, v in cleared.items()}}
 
 
 @app.post("/v1/setup", status_code=201)
@@ -311,20 +332,33 @@ def list_api_keys(wallet_id: str = Query(...), db: Session = Depends(get_db)) ->
 
 
 @app.delete("/v1/api-keys/{key}")
-def revoke_api_key(key: str, db: Session = Depends(get_db)) -> dict:
+def revoke_api_key(
+    key: str,
+    x_api_key: str = Header(default="", alias="X-API-Key"),
+    db: Session = Depends(get_db),
+) -> dict:
     api_key = db.get(ApiKeyModel, key)
     if not api_key:
         raise HTTPException(status_code=404, detail="api key not found")
+    if not x_api_key or not secrets.compare_digest(x_api_key, key):
+        raise HTTPException(status_code=401, detail="X-API-Key must match the key being revoked")
     api_key.active = False
     db.commit()
     return {"revoked": True}
 
 
 @app.patch("/v1/api-keys/{key}")
-def update_api_key_limits(key: str, req: UpdateApiKeyRequest, db: Session = Depends(get_db)) -> dict:
+def update_api_key_limits(
+    key: str,
+    req: UpdateApiKeyRequest,
+    x_api_key: str = Header(default="", alias="X-API-Key"),
+    db: Session = Depends(get_db),
+) -> dict:
     api_key = db.get(ApiKeyModel, key)
     if not api_key:
         raise HTTPException(status_code=404, detail="api key not found")
+    if not x_api_key or not secrets.compare_digest(x_api_key, key):
+        raise HTTPException(status_code=401, detail="X-API-Key must match the key being patched")
 
     if req.tx_limit_sats is None and req.daily_limit_sats is None:
         raise HTTPException(status_code=400, detail="no fields to update")
@@ -431,12 +465,12 @@ def dashboard(db: Session = Depends(get_db)) -> str:
     total_payments = db.query(LedgerModel).count()
 
     wallet_rows = "".join(
-        f"<tr><td>{w.wallet_id}</td><td>{w.owner_id}</td><td>{w.balance_sats:,}</td></tr>"
+        f"<tr><td>{html.escape(w.wallet_id)}</td><td>{html.escape(w.owner_id)}</td><td>{w.balance_sats:,}</td></tr>"
         for w in wallets
     )
     ledger_rows = "".join(
-        f"<tr><td>{e.entry_id}</td><td>{e.wallet_id}</td>"
-        f"<td>{e.amount_sats:,}</td><td>{e.merchant_agent_id}</td>"
+        f"<tr><td>{html.escape(e.entry_id)}</td><td>{html.escape(e.wallet_id)}</td>"
+        f"<td>{e.amount_sats:,}</td><td>{html.escape(e.merchant_agent_id)}</td>"
         f"<td>{e.created_at.strftime('%Y-%m-%d %H:%M:%S')}</td></tr>"
         for e in entries
     )
@@ -535,6 +569,9 @@ def _cleanup_idempotency_records(db: Session) -> None:
 
 def _enforce_rate_limit(api_key: str) -> None:
     now = datetime.now(timezone.utc)
+    if api_key not in rate_limit_windows and len(rate_limit_windows) >= RATE_LIMIT_MAX_KEYS:
+        oldest_key = next(iter(rate_limit_windows))
+        del rate_limit_windows[oldest_key]
     window = rate_limit_windows.setdefault(api_key, deque())
     while window and (now - window[0]).total_seconds() >= 60:
         window.popleft()

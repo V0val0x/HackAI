@@ -188,3 +188,75 @@ def test_dashboard_shows_wallet_data() -> None:
     client.post("/v1/wallets", json={"owner_id": "dash-owner"})
     response = client.get("/dashboard")
     assert "dash-owner" in response.text
+
+
+# ─── Admin reset auth ────────────────────────────────────────────────────────
+
+def test_admin_reset_requires_token() -> None:
+    resp = client.post("/v1/admin/reset")
+    assert resp.status_code == 401
+
+
+def test_admin_reset_wrong_token(monkeypatch) -> None:
+    monkeypatch.setenv("ADMIN_TOKEN", "demo-secret")
+    resp = client.post("/v1/admin/reset", headers={"X-Admin-Token": "wrong"})
+    assert resp.status_code == 403
+
+
+def test_admin_reset_correct_token(monkeypatch) -> None:
+    monkeypatch.setenv("ADMIN_TOKEN", "demo-secret")
+    resp = client.post("/v1/admin/reset", headers={"X-Admin-Token": "demo-secret"})
+    assert resp.status_code == 200
+    assert resp.json()["reset"] is True
+
+
+# ─── XSS prevention in /dashboard ───────────────────────────────────────────
+
+def test_dashboard_escapes_xss_in_owner_id() -> None:
+    client.post("/v1/wallets", json={"owner_id": "<script>alert(1)</script>"})
+    resp = client.get("/dashboard")
+    assert resp.status_code == 200
+    assert "<script>alert(1)</script>" not in resp.text
+    assert "&lt;script&gt;" in resp.text
+
+
+def test_dashboard_escapes_merchant_id_in_ledger() -> None:
+    setup = client.post("/v1/setup", json={"owner_id": "xss-test", "fund_sats": 1000}).json()
+    api_key = setup["api_key"]
+    inv = client.post(
+        "/v1/invoices",
+        json={"amount_sats": 10, "description": "test"},
+        headers={"X-API-Key": api_key},
+    ).json()
+    client.post(
+        "/v1/invoices/pay",
+        json={"invoice": inv["bolt11"], "amount_sats": 10, "merchant_agent_id": "<img src=x onerror=alert(1)>"},
+        headers={"X-API-Key": api_key, "Idempotency-Key": "xss-test-01"},
+    )
+    resp = client.get("/dashboard")
+    assert "<img src=x" not in resp.text
+    assert "&lt;img" in resp.text
+
+
+# ─── API key auth on DELETE / PATCH ─────────────────────────────────────────
+
+def test_revoke_requires_matching_api_key() -> None:
+    setup = client.post("/v1/setup", json={"owner_id": "auth-test", "fund_sats": 0}).json()
+    api_key = setup["api_key"]
+    resp = client.delete(f"/v1/api-keys/{api_key}")
+    assert resp.status_code == 401
+
+
+def test_revoke_with_correct_api_key() -> None:
+    setup = client.post("/v1/setup", json={"owner_id": "auth-test-2", "fund_sats": 0}).json()
+    api_key = setup["api_key"]
+    resp = client.delete(f"/v1/api-keys/{api_key}", headers={"X-API-Key": api_key})
+    assert resp.status_code == 200
+    assert resp.json()["revoked"] is True
+
+
+def test_patch_limits_requires_matching_api_key() -> None:
+    setup = client.post("/v1/setup", json={"owner_id": "patch-test", "fund_sats": 0}).json()
+    api_key = setup["api_key"]
+    resp = client.patch(f"/v1/api-keys/{api_key}", json={"tx_limit_sats": 9999})
+    assert resp.status_code == 401
