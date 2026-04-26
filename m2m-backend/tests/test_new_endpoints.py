@@ -89,6 +89,12 @@ def test_quick_setup_custom_limits() -> None:
     assert body["daily_limit_sats"] == 800
 
 
+def test_quick_setup_zero_balance() -> None:
+    resp = client.post("/v1/setup", json={"owner_id": "zero-agent", "fund_sats": 0})
+    assert resp.status_code == 201
+    assert resp.json()["balance_sats"] == 0
+
+
 # ─── helpers ────────────────────────────────────────────────────────────────
 
 def _make_wallet(owner: str = "test-owner") -> dict:

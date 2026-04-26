@@ -93,7 +93,7 @@ class CreateInvoiceRequest(BaseModel):
 
 class SetupRequest(BaseModel):
     owner_id: str = Field(min_length=1)
-    fund_sats: int = Field(default=1000, gt=0)
+    fund_sats: int = Field(default=1000, ge=0)
     tx_limit_sats: int = Field(default=500, gt=0)
     daily_limit_sats: int = Field(default=2000, gt=0)
 
