@@ -26,3 +26,14 @@ frontend/.vite/
 .env
 .env.*
 !.env.example
+
+# build outputs / local DBs
+m2m-backend/m2m.db
+**/*.db
+frontend/dist/
+frontend/tsconfig.tsbuildinfo
+desktop/dist/
+desktop/dist-electron/
+desktop/release/
+deb/
+HackAI/.obsidian/workspace.json

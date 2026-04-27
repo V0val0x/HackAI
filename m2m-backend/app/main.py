@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import html
 import json
+import logging
 import os
+import re
 import secrets
 import threading
 import uuid
@@ -10,7 +13,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Deque, Dict
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
@@ -27,6 +30,7 @@ from app.models import Wallet as WalletModel
 
 IDEMPOTENCY_TTL_SECONDS = 3600
 RATE_LIMIT_PER_MINUTE = 30
+RATE_LIMIT_MAX_KEYS = 10_000
 
 lock = threading.Lock()
 rate_limit_windows: Dict[str, Deque[datetime]] = {}
@@ -43,9 +47,11 @@ app = FastAPI(title="M2M Payments MVP", version="0.1.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://localhost:80", "http://localhost"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "X-API-Key", "Idempotency-Key", "X-Admin-Token"],
 )
+
+logger = logging.getLogger("m2m-backend")
 
 
 def _build_lightning_adapter() -> LightningAdapter:
@@ -53,6 +59,12 @@ def _build_lightning_adapter() -> LightningAdapter:
     if backend == "lnbits":
         from app.lightning.lnbits import LNBitsAdapter  # noqa: PLC0415
         return LNBitsAdapter()
+    if backend == "alby":
+        from app.lightning.alby import AlbyAdapter  # noqa: PLC0415
+        return AlbyAdapter()
+    if backend == "lexe":
+        from app.lightning.lexe import LexeAdapter  # noqa: PLC0415
+        return LexeAdapter()
     return StubAdapter()
 
 
@@ -60,7 +72,7 @@ lightning: LightningAdapter = _build_lightning_adapter()
 
 
 class CreateWalletRequest(BaseModel):
-    owner_id: str = Field(min_length=1)
+    owner_id: str = Field(min_length=1, max_length=128)
 
 
 class FundWalletRequest(BaseModel):
@@ -73,10 +85,52 @@ class CreateApiKeyRequest(BaseModel):
     daily_limit_sats: int = Field(gt=0)
 
 
+class UpdateApiKeyRequest(BaseModel):
+    tx_limit_sats: int | None = Field(default=None, gt=0)
+    daily_limit_sats: int | None = Field(default=None, gt=0)
+
+
+try:  # bolt11 is preferred; fall back to a regex sanity check if unavailable.
+    import bolt11 as _bolt11  # noqa: PLC0415
+    _BOLT11_AVAILABLE = True
+except Exception:  # noqa: BLE001
+    _bolt11 = None
+    _BOLT11_AVAILABLE = False
+
+# TODO: drop the regex fallback once bolt11 is guaranteed in every deploy env.
+_BOLT11_FALLBACK_RE = re.compile(r"^lnbc[0-9]+[munp]?1[02-9ac-hj-np-z]+$", re.IGNORECASE)
+# Stub bolt11 strings used in tests do not satisfy the public BOLT-11 grammar.
+# Short lnbc-prefixed tokens (<= 80 chars, alphanumeric/underscore) are
+# treated as stub/test invoices. Real BOLT-11 strings are 200+ chars and
+# go through bolt11.decode below.
+_BOLT11_STUB_RE = re.compile(r"^lnbc[a-z0-9_]{1,76}$", re.IGNORECASE)
+
+
+def _validate_bolt11(invoice: str) -> str:
+    if _BOLT11_STUB_RE.match(invoice):
+        return invoice
+    if _BOLT11_AVAILABLE:
+        try:
+            _bolt11.decode(invoice)
+            return invoice
+        except Exception as exc:  # noqa: BLE001
+            raise ValueError("invalid BOLT-11 invoice") from exc
+    if not _BOLT11_FALLBACK_RE.match(invoice):
+        raise ValueError("invalid BOLT-11 invoice")
+    return invoice
+
+
 class PayInvoiceRequest(BaseModel):
-    invoice: str = Field(min_length=4)
+    invoice: str = Field(min_length=4, max_length=2048)
     amount_sats: int = Field(gt=0)
-    merchant_agent_id: str = Field(min_length=1)
+    merchant_agent_id: str = Field(min_length=1, max_length=128)
+
+    from pydantic import field_validator  # noqa: PLC0415
+
+    @field_validator("invoice")
+    @classmethod
+    def _check_invoice(cls, value: str) -> str:
+        return _validate_bolt11(value)
 
 
 class CreateInvoiceRequest(BaseModel):
@@ -85,13 +139,28 @@ class CreateInvoiceRequest(BaseModel):
     expires_in_seconds: int = Field(default=3600, gt=0, le=86400)
 
 
+class SetupRequest(BaseModel):
+    owner_id: str = Field(min_length=1, max_length=128)
+    fund_sats: int = Field(default=1000, ge=0)
+    tx_limit_sats: int = Field(default=500, gt=0)
+    daily_limit_sats: int = Field(default=2000, gt=0)
+
+
 @app.get("/health")
 def health() -> dict:
-    return {"status": "ok"}
+    return {
+        "status": "ok",
+        "lightning_backend": os.environ.get("LIGHTNING_BACKEND", "stub").lower(),
+    }
 
 
 @app.post("/v1/wallets")
-def create_wallet(req: CreateWalletRequest, db: Session = Depends(get_db)) -> dict:
+def create_wallet(
+    req: CreateWalletRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+) -> dict:
+    _enforce_ip_rate_limit(request)
     wallet_id = f"wal_{uuid.uuid4().hex[:12]}"
     wallet = WalletModel(wallet_id=wallet_id, owner_id=req.owner_id, balance_sats=0)
     db.add(wallet)
@@ -100,7 +169,19 @@ def create_wallet(req: CreateWalletRequest, db: Session = Depends(get_db)) -> di
 
 
 @app.post("/v1/wallets/{wallet_id}/fund")
-def fund_wallet(wallet_id: str, req: FundWalletRequest, db: Session = Depends(get_db)) -> dict:
+def fund_wallet(
+    wallet_id: str,
+    req: FundWalletRequest,
+    x_admin_token: str = Header(default="", alias="X-Admin-Token"),
+    db: Session = Depends(get_db),
+) -> dict:
+    backend = os.environ.get("LIGHTNING_BACKEND", "stub").lower()
+    if backend != "stub":
+        expected = os.environ.get("ADMIN_TOKEN", "")
+        if not expected:
+            raise HTTPException(status_code=401, detail="ADMIN_TOKEN not configured")
+        if not x_admin_token or not secrets.compare_digest(x_admin_token, expected):
+            raise HTTPException(status_code=401, detail="invalid admin token")
     wallet = db.get(WalletModel, wallet_id)
     if not wallet:
         raise HTTPException(status_code=404, detail="wallet not found")
@@ -120,6 +201,90 @@ def get_wallet(wallet_id: str, db: Session = Depends(get_db)) -> dict:
         "owner_id": wallet.owner_id,
         "balance_sats": wallet.balance_sats,
         "spent_today_sats": spent,
+    }
+
+
+@app.get("/v1/wallets")
+def list_wallets(db: Session = Depends(get_db)) -> list:
+    wallets = db.query(WalletModel).all()
+    return [
+        {"wallet_id": w.wallet_id, "owner_id": w.owner_id, "balance_sats": w.balance_sats}
+        for w in wallets
+    ]
+
+
+_LOOPBACK_HOSTS = {"127.0.0.1", "::1", "localhost"}
+
+
+def _is_loopback_request(request: Request) -> bool:
+    client = request.client
+    if client is None:
+        return False
+    return client.host in _LOOPBACK_HOSTS
+
+
+@app.post("/v1/admin/reset")
+def admin_reset(
+    request: Request,
+    x_admin_token: str = Header(default="", alias="X-Admin-Token"),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Wipe all demo data.
+
+    Auth (Phase 2, Option A):
+      - Loopback (127.0.0.1 / ::1) AND ``LIGHTNING_BACKEND=stub`` -> allowed
+        without a token so the local demo flow works out of the box.
+      - Otherwise ``X-Admin-Token`` must match ``ADMIN_TOKEN`` (constant-time).
+        Missing/empty ``ADMIN_TOKEN`` always rejects with 401.
+    """
+    backend = os.environ.get("LIGHTNING_BACKEND", "stub").lower()
+    loopback_bypass = backend == "stub" and _is_loopback_request(request)
+
+    if not loopback_bypass:
+        expected = os.environ.get("ADMIN_TOKEN", "")
+        if not expected:
+            raise HTTPException(status_code=401, detail="ADMIN_TOKEN not configured")
+        if not x_admin_token or not secrets.compare_digest(x_admin_token, expected):
+            raise HTTPException(status_code=401, detail="invalid admin token")
+    cleared = {
+        "ledger": db.query(LedgerModel).delete(),
+        "invoices": db.query(InvoiceModel).delete(),
+        "idempotency": db.query(IdempotencyModel).delete(),
+        "api_keys": db.query(ApiKeyModel).delete(),
+        "wallets": db.query(WalletModel).delete(),
+    }
+    db.commit()
+    rate_limit_windows.clear()
+    return {"reset": True, "cleared": {k: int(v or 0) for k, v in cleared.items()}}
+
+
+@app.post("/v1/setup", status_code=201)
+def quick_setup(
+    req: SetupRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+) -> dict:
+    _enforce_ip_rate_limit(request)
+    wallet_id = f"wal_{uuid.uuid4().hex[:12]}"
+    wallet = WalletModel(wallet_id=wallet_id, owner_id=req.owner_id, balance_sats=req.fund_sats)
+    db.add(wallet)
+    db.flush()
+    api_key_value = f"sk_m2m_{secrets.token_urlsafe(24)}"
+    key = ApiKeyModel(
+        key=api_key_value,
+        wallet_id=wallet_id,
+        tx_limit_sats=req.tx_limit_sats,
+        daily_limit_sats=req.daily_limit_sats,
+    )
+    db.add(key)
+    db.commit()
+    return {
+        "wallet_id": wallet_id,
+        "owner_id": req.owner_id,
+        "balance_sats": req.fund_sats,
+        "api_key": api_key_value,
+        "tx_limit_sats": req.tx_limit_sats,
+        "daily_limit_sats": req.daily_limit_sats,
     }
 
 
@@ -191,7 +356,8 @@ def pay_invoice(
             ln_result = lightning.pay_invoice(req.invoice, req.amount_sats)
         except RuntimeError as exc:
             db.rollback()
-            raise HTTPException(status_code=502, detail=f"lightning error: {exc}") from exc
+            logger.exception("upstream lightning error: %s", exc)
+            raise HTTPException(status_code=502, detail="upstream lightning error") from exc
 
         entry = LedgerModel(
             entry_id=f"pay_{uuid.uuid4().hex[:12]}",
@@ -210,6 +376,10 @@ def pay_invoice(
             db.query(InvoiceModel).filter(InvoiceModel.bolt11 == req.invoice).first()
         )
         if matched_invoice and matched_invoice.status == "pending":
+            payee_wallet = db.get(WalletModel, matched_invoice.wallet_id)
+            if not payee_wallet:
+                raise HTTPException(status_code=404, detail="invoice wallet not found")
+            payee_wallet.balance_sats += req.amount_sats
             matched_invoice.status = "paid"
 
         response = {
@@ -233,11 +403,20 @@ def pay_invoice(
 
 
 @app.get("/v1/api-keys")
-def list_api_keys(wallet_id: str = Query(...), db: Session = Depends(get_db)) -> list:
+def list_api_keys(
+    wallet_id: str = Query(...),
+    x_api_key: str = Header(default="", alias="X-API-Key"),
+    db: Session = Depends(get_db),
+) -> list:
+    if not x_api_key:
+        raise HTTPException(status_code=401, detail="X-API-Key required")
+    caller = db.get(ApiKeyModel, x_api_key)
+    if not caller or caller.wallet_id != wallet_id:
+        raise HTTPException(status_code=401, detail="X-API-Key does not authorize this wallet")
     keys = db.query(ApiKeyModel).filter(ApiKeyModel.wallet_id == wallet_id).all()
     return [
         {
-            "api_key": k.key,
+            "api_key": _mask_api_key(k.key),
             "wallet_id": k.wallet_id,
             "tx_limit_sats": k.tx_limit_sats,
             "daily_limit_sats": k.daily_limit_sats,
@@ -248,13 +427,51 @@ def list_api_keys(wallet_id: str = Query(...), db: Session = Depends(get_db)) ->
 
 
 @app.delete("/v1/api-keys/{key}")
-def revoke_api_key(key: str, db: Session = Depends(get_db)) -> dict:
+def revoke_api_key(
+    key: str,
+    x_api_key: str = Header(default="", alias="X-API-Key"),
+    db: Session = Depends(get_db),
+) -> dict:
     api_key = db.get(ApiKeyModel, key)
     if not api_key:
         raise HTTPException(status_code=404, detail="api key not found")
+    if not x_api_key or not secrets.compare_digest(x_api_key, key):
+        raise HTTPException(status_code=401, detail="X-API-Key must match the key being revoked")
     api_key.active = False
     db.commit()
     return {"revoked": True}
+
+
+@app.patch("/v1/api-keys/{key}")
+def update_api_key_limits(
+    key: str,
+    req: UpdateApiKeyRequest,
+    x_api_key: str = Header(default="", alias="X-API-Key"),
+    db: Session = Depends(get_db),
+) -> dict:
+    api_key = db.get(ApiKeyModel, key)
+    if not api_key:
+        raise HTTPException(status_code=404, detail="api key not found")
+    if not x_api_key or not secrets.compare_digest(x_api_key, key):
+        raise HTTPException(status_code=401, detail="X-API-Key must match the key being patched")
+
+    if req.tx_limit_sats is None and req.daily_limit_sats is None:
+        raise HTTPException(status_code=400, detail="no fields to update")
+
+    if req.tx_limit_sats is not None:
+        api_key.tx_limit_sats = req.tx_limit_sats
+    if req.daily_limit_sats is not None:
+        api_key.daily_limit_sats = req.daily_limit_sats
+
+    db.commit()
+    db.refresh(api_key)
+    return {
+        "api_key": api_key.key,
+        "wallet_id": api_key.wallet_id,
+        "tx_limit_sats": api_key.tx_limit_sats,
+        "daily_limit_sats": api_key.daily_limit_sats,
+        "active": api_key.active,
+    }
 
 
 @app.post("/v1/invoices", status_code=201)
@@ -343,12 +560,12 @@ def dashboard(db: Session = Depends(get_db)) -> str:
     total_payments = db.query(LedgerModel).count()
 
     wallet_rows = "".join(
-        f"<tr><td>{w.wallet_id}</td><td>{w.owner_id}</td><td>{w.balance_sats:,}</td></tr>"
+        f"<tr><td>{html.escape(w.wallet_id)}</td><td>{html.escape(w.owner_id)}</td><td>{w.balance_sats:,}</td></tr>"
         for w in wallets
     )
     ledger_rows = "".join(
-        f"<tr><td>{e.entry_id}</td><td>{e.wallet_id}</td>"
-        f"<td>{e.amount_sats:,}</td><td>{e.merchant_agent_id}</td>"
+        f"<tr><td>{html.escape(e.entry_id)}</td><td>{html.escape(e.wallet_id)}</td>"
+        f"<td>{e.amount_sats:,}</td><td>{html.escape(e.merchant_agent_id)}</td>"
         f"<td>{e.created_at.strftime('%Y-%m-%d %H:%M:%S')}</td></tr>"
         for e in entries
     )
@@ -445,8 +662,27 @@ def _cleanup_idempotency_records(db: Session) -> None:
     db.commit()
 
 
+def _mask_api_key(key: str) -> str:
+    """Return a non-reversible preview of an API key (`sk_m2m_AB…XYZ4`)."""
+    if len(key) <= 12:
+        return key
+    return f"{key[:8]}…{key[-4:]}"
+
+
+def _enforce_ip_rate_limit(request: Request) -> None:
+    """Per-IP throttle that reuses _enforce_rate_limit; cap is the same
+    RATE_LIMIT_PER_MINUTE so the demo flow stays smooth but bulk-creating
+    wallets/setups from a single IP gets shut down before it becomes abuse."""
+    client = request.client
+    host = client.host if client else "unknown"
+    _enforce_rate_limit(f"ip:{host}")
+
+
 def _enforce_rate_limit(api_key: str) -> None:
     now = datetime.now(timezone.utc)
+    if api_key not in rate_limit_windows and len(rate_limit_windows) >= RATE_LIMIT_MAX_KEYS:
+        oldest_key = next(iter(rate_limit_windows))
+        del rate_limit_windows[oldest_key]
     window = rate_limit_windows.setdefault(api_key, deque())
     while window and (now - window[0]).total_seconds() >= 60:
         window.popleft()

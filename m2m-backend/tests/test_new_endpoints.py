@@ -42,6 +42,59 @@ def setup_function() -> None:
     rate_limit_windows.clear()
 
 
+# ─── GET /v1/wallets ─────────────────────────────────────────────────────────
+
+def test_list_wallets_empty() -> None:
+    resp = client.get("/v1/wallets")
+    assert resp.status_code == 200
+    assert resp.json() == []
+
+
+def test_list_wallets_returns_all() -> None:
+    client.post("/v1/wallets", json={"owner_id": "owner-alpha"})
+    client.post("/v1/wallets", json={"owner_id": "owner-beta"})
+
+    resp = client.get("/v1/wallets")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert len(body) >= 2
+    owner_ids = [w["owner_id"] for w in body]
+    assert "owner-alpha" in owner_ids
+    assert "owner-beta" in owner_ids
+
+
+# ─── POST /v1/setup ──────────────────────────────────────────────────────────
+
+def test_quick_setup_returns_wallet_and_api_key() -> None:
+    resp = client.post("/v1/setup", json={"owner_id": "demo"})
+    assert resp.status_code == 201
+    body = resp.json()
+    assert body["wallet_id"].startswith("wal_")
+    assert body["api_key"].startswith("sk_m2m_")
+    assert body["owner_id"] == "demo"
+    assert body["balance_sats"] == 1000
+    assert body["tx_limit_sats"] == 500
+    assert body["daily_limit_sats"] == 2000
+
+
+def test_quick_setup_custom_limits() -> None:
+    resp = client.post(
+        "/v1/setup",
+        json={"owner_id": "custom", "fund_sats": 500, "tx_limit_sats": 100, "daily_limit_sats": 800},
+    )
+    assert resp.status_code == 201
+    body = resp.json()
+    assert body["balance_sats"] == 500
+    assert body["tx_limit_sats"] == 100
+    assert body["daily_limit_sats"] == 800
+
+
+def test_quick_setup_zero_balance() -> None:
+    resp = client.post("/v1/setup", json={"owner_id": "zero-agent", "fund_sats": 0})
+    assert resp.status_code == 201
+    assert resp.json()["balance_sats"] == 0
+
+
 # ─── helpers ────────────────────────────────────────────────────────────────
 
 def _make_wallet(owner: str = "test-owner") -> dict:
@@ -117,6 +170,13 @@ def test_pay_invoice_marks_invoice_as_paid() -> None:
     assert status_resp.status_code == 200
     assert status_resp.json()["status"] == "paid"
 
+    buyer_state = client.get(f"/v1/wallets/{buyer_wallet['wallet_id']}")
+    merchant_state = client.get(f"/v1/wallets/{merchant_wallet['wallet_id']}")
+    assert buyer_state.status_code == 200
+    assert merchant_state.status_code == 200
+    assert buyer_state.json()["balance_sats"] == 920
+    assert merchant_state.json()["balance_sats"] == 80
+
 
 def test_get_invoice_not_found_returns_404() -> None:
     resp = client.get("/v1/invoices/inv_nonexistent")
@@ -127,21 +187,40 @@ def test_get_invoice_not_found_returns_404() -> None:
 
 def test_list_api_keys_by_wallet_id() -> None:
     wallet = _make_wallet("owner-list")
-    _make_key(wallet["wallet_id"], tx=100, daily=1000)
+    k1 = _make_key(wallet["wallet_id"], tx=100, daily=1000)
     _make_key(wallet["wallet_id"], tx=200, daily=2000)
 
-    resp = client.get(f"/v1/api-keys?wallet_id={wallet['wallet_id']}")
+    resp = client.get(
+        f"/v1/api-keys?wallet_id={wallet['wallet_id']}",
+        headers={"X-API-Key": k1["api_key"]},
+    )
     assert resp.status_code == 200
     keys = resp.json()
     assert len(keys) == 2
     assert all(k["wallet_id"] == wallet["wallet_id"] for k in keys)
-    assert all("api_key" in k for k in keys)
+    # Phase 3: keys are masked, never echoed back in full.
+    assert all("…" in k["api_key"] for k in keys)
+    assert all(not k["api_key"].endswith("…") for k in keys)
 
 
-def test_list_api_keys_unknown_wallet_returns_empty_list() -> None:
-    resp = client.get("/v1/api-keys?wallet_id=wal_nonexistent")
-    assert resp.status_code == 200
-    assert resp.json() == []
+def test_list_api_keys_requires_x_api_key() -> None:
+    wallet = _make_wallet("owner-noauth")
+    _make_key(wallet["wallet_id"])
+    resp = client.get(f"/v1/api-keys?wallet_id={wallet['wallet_id']}")
+    assert resp.status_code == 401
+
+
+def test_list_api_keys_rejects_other_wallets_key() -> None:
+    w1 = _make_wallet("owner-self")
+    w2 = _make_wallet("owner-other")
+    _make_key(w1["wallet_id"])
+    other = _make_key(w2["wallet_id"])
+
+    resp = client.get(
+        f"/v1/api-keys?wallet_id={w1['wallet_id']}",
+        headers={"X-API-Key": other["api_key"]},
+    )
+    assert resp.status_code == 401
 
 
 # ─── DELETE /v1/api-keys/{key} ───────────────────────────────────────────────
@@ -152,7 +231,7 @@ def test_revoke_api_key_prevents_future_payments() -> None:
     key = _make_key(wallet["wallet_id"])
     api_key = key["api_key"]
 
-    revoke_resp = client.delete(f"/v1/api-keys/{api_key}")
+    revoke_resp = client.delete(f"/v1/api-keys/{api_key}", headers={"X-API-Key": api_key})
     assert revoke_resp.status_code == 200
     assert revoke_resp.json()["revoked"] is True
 
@@ -167,6 +246,56 @@ def test_revoke_api_key_prevents_future_payments() -> None:
 def test_revoke_unknown_key_returns_404() -> None:
     resp = client.delete("/v1/api-keys/sk_m2m_nonexistent")
     assert resp.status_code == 404
+
+
+def test_update_api_key_limits_full_success() -> None:
+    wallet = _make_wallet("owner-update")
+    key = _make_key(wallet["wallet_id"], tx=100, daily=1000)
+
+    resp = client.patch(
+        f"/v1/api-keys/{key['api_key']}",
+        headers={"X-API-Key": key["api_key"]},
+        json={"tx_limit_sats": 250, "daily_limit_sats": 1800},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["tx_limit_sats"] == 250
+    assert body["daily_limit_sats"] == 1800
+
+
+def test_update_api_key_limits_partial_success() -> None:
+    wallet = _make_wallet("owner-update-partial")
+    key = _make_key(wallet["wallet_id"], tx=100, daily=1000)
+
+    resp = client.patch(
+        f"/v1/api-keys/{key['api_key']}",
+        headers={"X-API-Key": key["api_key"]},
+        json={"tx_limit_sats": 300},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["tx_limit_sats"] == 300
+    assert body["daily_limit_sats"] == 1000
+
+
+def test_update_api_key_limits_unknown_key_returns_404() -> None:
+    resp = client.patch(
+        "/v1/api-keys/sk_m2m_unknown",
+        json={"tx_limit_sats": 200},
+    )
+    assert resp.status_code == 404
+
+
+def test_update_api_key_limits_empty_payload_returns_400() -> None:
+    wallet = _make_wallet("owner-update-empty")
+    key = _make_key(wallet["wallet_id"], tx=100, daily=1000)
+
+    resp = client.patch(
+        f"/v1/api-keys/{key['api_key']}",
+        headers={"X-API-Key": key["api_key"]},
+        json={},
+    )
+    assert resp.status_code == 400
 
 
 # ─── GET /v1/ledger?wallet_id= ───────────────────────────────────────────────
@@ -212,3 +341,44 @@ def test_ledger_no_filter_returns_all() -> None:
 
     resp = client.get("/v1/ledger")
     assert len(resp.json()) >= 3
+
+
+# ─── POST /v1/admin/reset ────────────────────────────────────────────────────
+
+def test_admin_reset_clears_all_demo_data(monkeypatch) -> None:
+    monkeypatch.setenv("ADMIN_TOKEN", "test-reset-token")
+    setup_resp = client.post(
+        "/v1/setup",
+        json={"owner_id": "to-be-wiped", "fund_sats": 200},
+    )
+    body = setup_resp.json()
+    api_key = body["api_key"]
+
+    invoice_resp = client.post(
+        "/v1/invoices",
+        headers={"X-API-Key": api_key},
+        json={"amount_sats": 50, "description": "demo"},
+    )
+    bolt11 = invoice_resp.json()["bolt11"]
+
+    client.post(
+        "/v1/invoices/pay",
+        headers={"X-API-Key": api_key, "Idempotency-Key": "wipe-test"},
+        json={"invoice": bolt11, "amount_sats": 50, "merchant_agent_id": "merchant"},
+    )
+
+    assert client.get("/v1/wallets").json() != []
+    assert client.get("/v1/ledger").json() != []
+
+    reset_resp = client.post("/v1/admin/reset", headers={"X-Admin-Token": "test-reset-token"})
+    assert reset_resp.status_code == 200
+    payload = reset_resp.json()
+    assert payload["reset"] is True
+    cleared = payload["cleared"]
+    assert cleared["wallets"] >= 1
+    assert cleared["api_keys"] >= 1
+    assert cleared["invoices"] >= 1
+    assert cleared["ledger"] >= 1
+
+    assert client.get("/v1/wallets").json() == []
+    assert client.get("/v1/ledger").json() == []

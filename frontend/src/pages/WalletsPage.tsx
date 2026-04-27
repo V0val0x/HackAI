@@ -1,10 +1,13 @@
 import { FormEvent, useEffect, useState } from "react";
-import { createWallet, fundWallet, getDashboardSnapshot, getWallet, type Wallet } from "../api/client";
+import { createWallet, fundWallet, listWallets, type Wallet } from "../api/client";
+import { useWalletContext } from "../hooks/useWalletContext";
+import { WalletPicker } from "../components/WalletPicker";
 
 export function WalletsPage() {
+  const { activeWalletId, setActiveWalletId } = useWalletContext();
   const [wallets, setWallets] = useState<Wallet[]>([]);
   const [ownerId, setOwnerId] = useState("");
-  const [fundWalletId, setFundWalletId] = useState("");
+  const [fundWalletId, setFundWalletId] = useState(activeWalletId);
   const [fundAmount, setFundAmount] = useState("100");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -12,10 +15,8 @@ export function WalletsPage() {
   const loadWallets = async () => {
     try {
       setError(null);
-      const snapshot = await getDashboardSnapshot();
-      const ids = snapshot.wallets.map((wallet) => wallet.wallet_id);
-      const hydrated = await Promise.all(ids.map((id) => getWallet(id).catch(() => null)));
-      setWallets(hydrated.filter((wallet): wallet is Wallet => wallet !== null));
+      const items = await listWallets();
+      setWallets(items);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load wallets");
     }
@@ -60,7 +61,7 @@ export function WalletsPage() {
   return (
     <section className="space-y-6">
       <h1 className="signal-section-title text-2xl font-semibold">Wallets</h1>
-      {error ? <p className="signal-alert-error rounded-md p-3 text-sm">{error}</p> : null}
+      {error ? <p className="text-xs text-amber-500">Last refresh failed - {error}</p> : null}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <form onSubmit={submitCreate} className="signal-panel space-y-3 rounded-xl p-4">
@@ -81,10 +82,9 @@ export function WalletsPage() {
 
         <form onSubmit={submitFund} className="signal-panel space-y-3 rounded-xl p-4">
           <h2 className="text-sm font-medium">Fund Wallet</h2>
-          <input
+          <WalletPicker
             value={fundWalletId}
-            onChange={(event) => setFundWalletId(event.target.value)}
-            placeholder="wallet_id"
+            onChange={setFundWalletId}
             className="signal-input w-full px-3 py-2 text-sm"
           />
           <input
@@ -108,12 +108,13 @@ export function WalletsPage() {
               <th className="px-4 py-3">Owner</th>
               <th className="px-4 py-3">Balance</th>
               <th className="px-4 py-3">Spent Today</th>
+              <th className="px-4 py-3">Context</th>
             </tr>
           </thead>
           <tbody>
             {wallets.length === 0 ? (
               <tr>
-                <td colSpan={4} className="px-4 py-5 text-center text-slate-500">
+                <td colSpan={5} className="px-4 py-5 text-center text-slate-500">
                   No wallets yet.
                 </td>
               </tr>
@@ -123,7 +124,16 @@ export function WalletsPage() {
                   <td className="px-4 py-3 font-mono">{wallet.wallet_id}</td>
                   <td className="px-4 py-3">{wallet.owner_id}</td>
                   <td className="px-4 py-3">{wallet.balance_sats.toLocaleString()}</td>
-                  <td className="px-4 py-3">{wallet.spent_today_sats.toLocaleString()}</td>
+                  <td className="px-4 py-3">{(wallet.spent_today_sats ?? 0).toLocaleString()}</td>
+                  <td className="px-4 py-3">
+                    <button
+                      type="button"
+                      onClick={() => setActiveWalletId(wallet.wallet_id)}
+                      className={wallet.wallet_id === activeWalletId ? "signal-btn-primary px-3 py-1 text-xs" : "signal-btn-secondary px-3 py-1 text-xs"}
+                    >
+                      {wallet.wallet_id === activeWalletId ? "Active" : "Set Active"}
+                    </button>
+                  </td>
                 </tr>
               ))
             )}

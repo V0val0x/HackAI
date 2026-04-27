@@ -1,11 +1,14 @@
 import { FormEvent, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { getLedger, type LedgerEntry } from "../api/client";
+import { WalletPicker } from "../components/WalletPicker";
+import { useWalletContext } from "../hooks/useWalletContext";
 
 export function LedgerPage() {
+  const { activeWalletId, setActiveWalletId } = useWalletContext();
   const [entries, setEntries] = useState<LedgerEntry[]>([]);
   const [searchParams, setSearchParams] = useSearchParams();
-  const [walletFilter, setWalletFilter] = useState(searchParams.get("wallet_id") ?? "");
+  const [walletFilter, setWalletFilter] = useState(searchParams.get("wallet_id") ?? activeWalletId);
   const [error, setError] = useState<string | null>(null);
 
   const load = async (walletId?: string) => {
@@ -26,7 +29,9 @@ export function LedgerPage() {
     event.preventDefault();
     const next = new URLSearchParams(searchParams);
     if (walletFilter.trim()) {
-      next.set("wallet_id", walletFilter.trim());
+      const nextWalletId = walletFilter.trim();
+      next.set("wallet_id", nextWalletId);
+      setActiveWalletId(nextWalletId);
     } else {
       next.delete("wallet_id");
     }
@@ -38,16 +43,15 @@ export function LedgerPage() {
       <h1 className="signal-section-title text-2xl font-semibold">Ledger</h1>
 
       <form onSubmit={submitFilter} className="signal-panel flex gap-2 rounded-xl p-4">
-        <input
+        <WalletPicker
           value={walletFilter}
-          onChange={(event) => setWalletFilter(event.target.value)}
-          placeholder="wallet_id filter"
+          onChange={setWalletFilter}
           className="signal-input w-80 px-3 py-2 text-sm"
         />
         <button className="signal-btn-primary px-4 py-2 text-sm">Apply</button>
       </form>
 
-      {error ? <p className="signal-alert-error rounded-md p-3 text-sm">{error}</p> : null}
+      {error ? <p className="text-xs text-amber-500">Last refresh failed - {error}</p> : null}
 
       <div className="signal-panel overflow-hidden rounded-xl">
         <table className="w-full text-left text-sm">

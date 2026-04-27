@@ -16,6 +16,7 @@ bootstrap:
 	@./scripts/bootstrap.sh
 
 up:
+	@test -f .env || (echo "Missing .env — copy: cp .env.example .env and set at least POSTGRES_PASSWORD" >&2; exit 1)
 	@docker compose up --build -d
 
 down:

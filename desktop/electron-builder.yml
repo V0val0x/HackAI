@@ -1,0 +1,13 @@
+appId: com.hackai.m2mdesktop
+productName: M2M Desktop
+directories:
+  output: release
+files:
+  - dist/**/*
+  - dist-electron/**/*
+mac:
+  category: public.app-category.developer-tools
+  target:
+    - dmg
+    - zip
+artifactName: ${productName}-${version}-${arch}.${ext}

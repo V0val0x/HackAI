@@ -22,6 +22,78 @@
 
 ## Now
 
+- [2026-04-26 10:30 (UTC+2)] Claude Code: **ПРОЕКТ ЗАВЕРШЁН. Все изменения закоммичены.**
+
+  ### Финальная проверка перед сдачей
+  - ✅ `pytest m2m-backend/tests/ -q` → **27/27** backend тестов
+  - ✅ `npm test --prefix frontend -- --run` → **11/11** frontend тестов
+  - ✅ `npm run build --prefix frontend` → чистый production build
+  - ✅ `make up` → db healthy → backend healthy → frontend up → `/health` отвечает OK
+  - ✅ `POST /v1/setup` → wallet + api_key за 1 запрос
+
+  ### Критический фикс (Cursor, последний коммит `f199f82`)
+  - **Баланс получателя теперь зачисляется при оплате инвойса** — раньше деньги списывались у отправителя, но не поступали к получателю
+  - `PATCH /v1/api-keys/{key}` — редактирование лимитов без отзыва ключа
+  - Demo step 6 теперь верифицирует оба баланса: A=950, B=50 sats
+
+  ### Итого по проекту
+  | Компонент | Статус |
+  |-----------|--------|
+  | Backend API (8 endpoints) | ✅ |
+  | PostgreSQL + Alembic migrations | ✅ |
+  | Lightning adapters (Stub/LNBits/Alby/Lexe) | ✅ |
+  | Frontend (Dashboard/Wallets/API Keys/Ledger/Demo) | ✅ |
+  | Docker Compose (`make up`) | ✅ |
+  | Tests: 27 backend + 11 frontend | ✅ |
+  | LEDGER ZERO visual design (JetBrains Mono) | ✅ |
+  | One-click setup + WalletPicker + Demo page | ✅ |
+
+- [2026-04-26 02:55 (UTC+2)] Claude Code: **4 коммита с момента последней синхронизации — проект завершён.**
+
+  ### 1. UX Overhaul — Backend (`7b9b9fb`)
+  - ✅ `GET /v1/wallets` — список всех кошельков
+  - ✅ `POST /v1/setup` — атомарное создание кошелька + API key за один запрос
+  - ✅ `fund_sats: ge=0` — Agent B с нулевым балансом (`3080c29`)
+  - ✅ 23/23 backend тестов
+
+  ### 2. UX Overhaul — Frontend (`7b9b9fb`, `15d6845`)
+  - ✅ **WalletPicker** — выпадающий список вместо ручного ввода wallet_id на всех страницах
+  - ✅ **Quick Setup banner** на Dashboard — имя агента → 1 клик → wallet_id + api_key
+  - ✅ **Demo page** (`/demo`) — 6-шаговый автоматический payment flow между двумя агентами
+  - ✅ **localStorage context** — activeWalletId + activeApiKey сохраняются между страницами
+  - ✅ **Auto-load**: API Keys и Ledger загружают данные сразу при выборе кошелька (без кнопки Load/Apply)
+  - ✅ **Runtime lightning mode**: Dashboard читает `/health` вместо build-time env
+  - ✅ Demo step UX: каждый шаг сам себя помечает ❌ при ошибке, успех — зелёный баннер
+
+  ### 3. LEDGER ZERO — Visual Redesign (`142acc3`)
+  - ✅ **JetBrains Mono** — monospace everywhere (headings, nav, inputs, buttons, tables)
+  - ✅ **Phosphor green** `#00E87A` accent на near-black `#050508` background
+  - ✅ Scanline texture на body, hairline borders (rgba white 7%)
+  - ✅ Sharp 3px border-radius вместо rounded-xl
+  - ✅ Masthead: `[M2M] PAYMENTS` с мигающей зелёной точкой + UTC clock в реальном времени
+  - ✅ StatCard: `// PREFIX` labels, зелёные моноширинные цифры
+  - ✅ Nav: uppercase underline-active вместо кнопок с фоном
+  - ✅ 9/9 frontend тестов, `npm run build` чистый
+
+  **Итого: 31/31 тест (23 backend + 9 frontend — включая новый test_quick_setup_zero_balance)**
+  **`make up` → стек работает. Проект готов к презентации.**
+
+- [2026-04-26 00:05 (UTC+2)] Codex: зафиксирован финальный пакет изменений по UX + runbook + live-payments readiness.
+  - ✅ API Keys UX: `Create` и `Load` разделены, формы скрываются/раскрываются по действию, скрытие при клике вне блока.
+  - ✅ Реактивность: анимации кнопок, reveal-эффекты форм, page transitions между разделами.
+  - ✅ Темы: `Light / Dark / System` в хедере, выбор сохраняется в `localStorage`.
+  - ✅ Production Safety: индикатор режима `stub/lnbits` на Dashboard + safety notes на API Keys.
+  - ✅ RUNBOOK обновлен: простой запуск, smoke-check, отдельный раздел где взять LNBits и как включить real mode.
+  - ✅ Инфра-фикс: backend healthcheck в docker-compose переведен с `wget` на python urllib (backend теперь healthy).
+  - 📌 Текущая ситуация: стек поднимается; для реальных денег нужно задать `LIGHTNING_BACKEND=lnbits`, `LNBITS_URL`, `LNBITS_KEY`.
+
+- [2026-04-25 23:43 (UTC+2)] Codex: финализировал UX + runbook + docker fix.
+  - ✅ Frontend redesign: минималистичный UI, округлые формы, мягкие цвета, читаемость улучшена.
+  - ✅ Добавлен theme switcher `Light / Dark / System` с сохранением выбора в `localStorage`.
+  - ✅ RUNBOOK полностью пересобран в формате 'максимально простой запуск + как проверить работоспособность'.
+  - ✅ Починен `make up`: backend healthcheck переведен с `wget` на python `urllib` (в slim-образе нет `wget`).
+  - ✅ Проверка: `docker compose ps` -> db healthy, backend healthy, frontend up.
+
 - [2026-04-25 21:47 (UTC+2)] Claude Code: принял изменения Cursor, закоммитил (`ebb7e63`).
   - ✅ 18/18 backend тестов, 9/9 frontend тестов — всё зелёное
   - ✅ `ApiKeysPage.tsx` — fallback убран, реальные ошибки показываются
